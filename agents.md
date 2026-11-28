@@ -43,7 +43,7 @@ Phone styles (≤48rem) live in `css/mobile.css`, loaded last: bottom tab bar, s
 
 - `.m-hide` / `.m-only` — drop a column on phones and repeat its value as a dim line under the row title.
 - `table.table-cards` + `data-label` on cells — a row becomes a title line with labelled values.
-- `.pill-tabs`, `.seg-group` scroll inside themselves; wide tables go in `.table-wrap`.
+- Tab selectors never scroll sideways: `.pill-tabs-nav` wraps onto rows, `.card-tab-group` is a 2×2 grid. Wide tables go in `.table-wrap`.
 
 ## UI / Business Logic Separation
 

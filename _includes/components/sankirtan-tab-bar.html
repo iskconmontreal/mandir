@@ -2,8 +2,7 @@
   <sankirtan-tab-bar active:string="catalog" canmanage:boolean="false" leaderboard:boolean="false" ordercount:number="0" donationcount:number="0" full:boolean="true">
     <style>:host { display: contents; }</style>
     <template>
-      <div class="pill-tabs pill-tabs-nav" style="margin-bottom:var(--s-lg)" role="tablist"
-        :onclick="e => e.target.closest('.pill-tab')?.scrollIntoView({behavior: 'smooth', inline: 'center', block: 'nearest'})">
+      <div class="pill-tabs pill-tabs-nav" style="margin-bottom:var(--s-lg)" role="tablist">
         <button :if="full" type="button" class="pill-tab" role="tab"
           :class="{'pill-tab-active': active === 'catalog'}"
           :onclick="emit('tabchange', 'catalog')">Catalog</button>
