@@ -15,6 +15,52 @@
       .order-table .lang-row td { background: rgba(0,0,0,.03); font-weight: var(--f-wt-b); color: var(--c-text-dim); }
       .badge.badge-draft { background: #e5e7eb; color: #374151; }
       .badge.badge-active { background: #dbeafe; color: #1d4ed8; }
+      @media (max-width: 48rem) {
+        .order-head .order-actions { margin-left: 0; width: 100%; flex-wrap: wrap; gap: var(--s-sm); }
+        .order-actions > .btn { flex: 1 1 auto; }
+        .order-actions > span { display: inline-flex; flex: 1 1 auto; align-items: center; gap: var(--s-sm); }
+        .order-actions > span > .btn { flex: 1 1 auto; }
+        .order-foot { flex-wrap: wrap; }
+        .order-foot > span { margin-left: 0 !important; width: 100%; }
+        .order-foot .btn { flex: 1 1 auto; }
+
+        /* Each line: tick · title · boxes · remove, with cover and stock as a dim line */
+        .order-table, .order-table tbody { display: block; }
+        .order-table thead { display: none; }
+        .order-table tr {
+          display: grid;
+          grid-template-columns: 2rem auto minmax(0, 1fr) 5rem 2rem;
+          align-items: center;
+          gap: 0 var(--s-sm);
+          padding: var(--s-sm) 0;
+          border-bottom: 1px solid var(--c-border);
+        }
+        .order-table td { padding: 0; border: none; }
+        .order-table tr.lang-row { display: block; padding: 0; }
+        .order-table tr.lang-row td { display: block; padding: var(--s-xs) var(--s-sm); }
+        .order-table td:nth-child(1) { grid-column: 1; grid-row: 1 / span 2; }
+        .order-table td:nth-child(2) { grid-column: 2 / 4; grid-row: 1; font-weight: var(--f-wt-b); }
+        .order-table td:nth-child(3) { grid-column: 2; grid-row: 2; color: var(--c-text-dim); }
+        .order-table td:nth-child(4) { grid-column: 3; grid-row: 2; color: var(--c-text-dim); }
+        .order-table td:nth-child(4)::before { content: '· Stock '; }
+        .order-table td:nth-child(5) { grid-column: 4; grid-row: 1 / span 2; }
+        .order-table td:nth-child(6) { grid-column: 5; grid-row: 1 / span 2; text-align: center; }
+        .order-table input[type=number] { width: 100%; }
+        .order-table .btn-link { min-width: 2rem; min-height: var(--h-tap); font-size: var(--f-lg); }
+
+        /* Receiving: title, then three labelled inputs, then the line total */
+        .order-recv tr { grid-template-columns: 2rem repeat(3, minmax(0, 1fr)); gap: var(--s-xs) var(--s-sm); }
+        .order-recv td:nth-child(1) { grid-row: 1; }
+        .order-recv td:nth-child(2) { grid-column: 2 / -1; }
+        .order-recv td:nth-child(3) { grid-column: 2 / -1; grid-row: 2; }
+        .order-recv td:nth-child(4) { grid-column: 2; grid-row: 3; }
+        .order-recv td:nth-child(4)::before { content: none; }
+        .order-recv td:nth-child(5) { grid-column: 3; grid-row: 3; }
+        .order-recv td:nth-child(6) { grid-column: 4; grid-row: 3; text-align: left; }
+        .order-recv td:nth-child(7) { grid-column: 2 / -1; grid-row: 4; font-weight: var(--f-wt-b); }
+        .order-recv td:nth-child(7)::before { content: 'Books: '; font-weight: var(--f-wt); color: var(--c-text-dim); }
+        .order-recv td[data-label]::before { content: attr(data-label); display: block; font-size: var(--f-xs); color: var(--c-text-dim); }
+      }
     </style>
     <template>
       <section :if="active">
@@ -71,7 +117,7 @@
                     </td>
                     <td>
                       <div :text="bookFor(it.book_id).title"></div>
-                      <div class="dim" style="font-size:0.85em" :text="bookFor(it.book_id).author"></div>
+                      <div class="dim m-hide" style="font-size:0.85em; font-weight:var(--f-wt)" :text="bookFor(it.book_id).author"></div>
                     </td>
                     <td :text="coverFor(it.book_id)"></td>
                     <td :text="bookFor(it.book_id).stock ?? 0"></td>
@@ -107,7 +153,7 @@
 
             <!-- Receive / correct mode: ordered, boxes arrived, books per box. Stock moves by the difference. -->
             <div :if="o._receiving">
-              <table class="order-table">
+              <table class="order-table order-recv">
                 <thead><tr><th title="Tick when checked against the invoice">✓</th><th>Title</th><th>Cover</th><th>Ordered</th><th>Boxes received</th><th>Books / box</th><th>Books</th></tr></thead>
                 <tbody :each="g in langGroups(o)">
                   <tr class="lang-row"><td colspan="7" :text="g.lang"></td></tr>
@@ -118,20 +164,20 @@
                     </td>
                     <td>
                       <div :text="bookFor(it.book_id).title"></div>
-                      <div class="dim" style="font-size:0.85em" :text="bookFor(it.book_id).author"></div>
+                      <div class="dim m-hide" style="font-size:0.85em; font-weight:var(--f-wt)" :text="bookFor(it.book_id).author"></div>
                     </td>
                     <td :text="coverFor(it.book_id)"></td>
-                    <td><input type="number" min="1" inputmode="numeric"
+                    <td data-label="Ordered"><input type="number" min="1" inputmode="numeric"
                       :value="(recv[it.book_id] || {}).ordered" :oninput="e => setRecv(it.book_id, 'ordered', e.target.value)"></td>
-                    <td><input type="number" min="0" inputmode="numeric"
+                    <td data-label="Boxes received"><input type="number" min="0" inputmode="numeric"
                       :value="(recv[it.book_id] || {}).boxes" :oninput="e => setRecv(it.book_id, 'boxes', e.target.value)"></td>
-                    <td><input type="number" min="1" inputmode="numeric" placeholder="?"
+                    <td data-label="Books / box"><input type="number" min="1" inputmode="numeric" placeholder="?"
                       :value="(recv[it.book_id] || {}).perbox" :oninput="e => setRecv(it.book_id, 'perbox', e.target.value)"></td>
                     <td :text="lineBooks(it.book_id)"></td>
                   </tr>
                 </tbody>
               </table>
-              <div style="display:flex; align-items:center; gap:var(--s-sm); margin-top:var(--s-sm)">
+              <div class="order-foot" style="display:flex; align-items:center; gap:var(--s-sm); margin-top:var(--s-sm)">
                 <strong :text="'Total: ' + receiveTotal(o) + ' books' + (o.status === 'completed' ? ' from this order (stock moves by the difference)' : ' to add to stock')"></strong>
                 <span style="margin-left:auto; display:inline-flex; gap:var(--s-xs)">
                   <button type="button" class="btn btn-primary btn-sm" :class="{'btn-loading': o._saving}"

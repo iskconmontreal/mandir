@@ -2,7 +2,18 @@
   <sankirtan-tab-bar active:string="catalog" canmanage:boolean="false" leaderboard:boolean="false" ordercount:number="0" donationcount:number="0" full:boolean="true">
     <style>:host { display: contents; }</style>
     <template>
-      <div class="pill-tabs pill-tabs-nav" style="margin-bottom:var(--s-lg)" role="tablist">
+      <!-- Phones: one pop-up menu instead of a row of tabs -->
+      <select class="m-only tab-select" aria-label="Sankirtan section" :onchange="e => emit('tabchange', e.target.value)">
+        <option :if="full" value="catalog" :selected="active === 'catalog'">Catalog</option>
+        <option :if="full" value="sessions" :selected="active === 'sessions'">Sessions</option>
+        <option :if="full && leaderboard" value="leaderboard" :selected="active === 'leaderboard'">Leaderboard</option>
+        <option :if="full" value="metrics" :selected="active === 'metrics'">Metrics</option>
+        <option :if="full" value="events" :selected="active === 'events'">Events</option>
+        <option value="newsletter" :selected="active === 'newsletter'">Newsletter</option>
+        <option :if="full && canmanage" value="donations" :selected="active === 'donations'" :text="donationcount ? 'Donations (' + donationcount + ')' : 'Donations'"></option>
+        <option :if="full && canmanage" value="order" :selected="active === 'order'" :text="ordercount ? 'Order (' + ordercount + ')' : 'Order'"></option>
+      </select>
+      <div class="pill-tabs m-hide" style="margin-bottom:var(--s-xl)" role="tablist">
         <button :if="full" type="button" class="pill-tab" role="tab"
           :class="{'pill-tab-active': active === 'catalog'}"
           :onclick="emit('tabchange', 'catalog')">Catalog</button>
