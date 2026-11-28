@@ -70,20 +70,22 @@
       .sk-rename { font: inherit; width: 100%; padding: var(--s-xs) var(--s-sm); }
       .sk-hint { padding: var(--s-xs) 0 var(--s-sm); font-size: var(--f-xs); color: var(--c-text-dim); }
       @media (max-width: 48rem) {
-        .sk-stats { gap: var(--s-md) var(--s-sm); width: 100%; flex-wrap: wrap; }
-        .sk-stat { flex: 1 1 calc(50% - var(--s-sm)); min-width: 0; padding-left: var(--s-sm); }
+        .sk-stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--s-sm); width: 100%; }
+        .sk-stat { min-width: 0; padding-left: var(--s-sm); }
         .sk-stat .stat-label { font-size: var(--f-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .sk-stat .stat-value { font-size: var(--f-xl); }
+        .sk-stat .stat-value { font-size: var(--f-lg); }
         .sk-stat .stat-sub { font-size: var(--f-xs); }
         .sk-stat-btn { position: static; }
-        .sk-places { left: 0; right: 0; min-width: 0; }
+        .sk-places { left: 0; right: 0; min-width: 0; max-height: 60dvh; }
+        .sk-place-row { gap: var(--s-sm); }
+        .sk-link { padding: var(--s-sm) var(--s-xs); font-size: var(--f-sm); }
       }
     </style>
     <template>
       <div class="sk-stats" :scope="{st: stats()}" role="group" aria-label="Sankirtan totals">
 
         <div class="sk-stat">
-          <div class="stat-label">Books distributed</div>
+          <div class="stat-label"><span class="m-hide">Books distributed</span><span class="m-only">Books</span></div>
           <div class="stat-value" :text="loading ? '—' : st.books.toLocaleString()"></div>
           <div class="stat-sub dim" :text="loading ? '' : (st.monthBooks ? st.monthBooks.toLocaleString() + ' this month' : 'none this month')"></div>
         </div>
@@ -98,7 +100,7 @@
           title="Places visited — click to see which ones"
           :onclick="showPlaces = !showPlaces"
           :onkeydown="e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showPlaces = !showPlaces } if (e.key === 'Escape') showPlaces = false }">
-          <div class="stat-label">Places visited</div>
+          <div class="stat-label"><span class="m-hide">Places visited</span><span class="m-only">Places</span></div>
           <div class="stat-value" :text="loading ? '—' : st.places.length.toLocaleString()"></div>
           <div class="stat-sub dim"><span :text="loading ? '' : st.outings.toLocaleString() + ' outing' + (st.outings === 1 ? '' : 's')"></span><span :if="!loading" class="sk-chevron" :class="{'sk-chevron-open': showPlaces}" :html="icon('chevron_right')" aria-hidden="true"></span></div>
 

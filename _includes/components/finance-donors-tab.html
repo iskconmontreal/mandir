@@ -15,7 +15,7 @@
         <div class="card">
           <div :if="error" class="login-error" :text="error" style="margin:var(--s-md)"></div>
           <div class="table-wrap">
-            <table>
+            <table class="table-cards">
               <thead>
                 <tr>
                   <th>Donor</th>
@@ -30,9 +30,9 @@
                     <strong :text="d.name"></strong>
                     <div class="dim" style="font-size:var(--f-sm)" :text="memberemails[d.member_id] || ''"></div>
                   </td>
-                  <td style="text-align:center" :text="d.count"></td>
-                  <td style="text-align:right" :text="'$' + fmtAmt(d.total)"></td>
-                  <td style="text-align:right" :text="fmtDate(d.lastDate || d.last_date)"></td>
+                  <td style="text-align:center" data-label="Donations" :text="d.count"></td>
+                  <td style="text-align:right" data-label="YTD total" :text="'$' + fmtAmt(d.total)"></td>
+                  <td style="text-align:right" data-label="Last donation" :text="fmtDate(d.lastDate || d.last_date)"></td>
                 </tr>
                 <tr :if="!getFilteredRows().length && !loading">
                   <td colspan="4" class="dim" style="text-align:center;padding:var(--s-xl)">No donors found.</td>

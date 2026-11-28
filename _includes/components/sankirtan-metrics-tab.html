@@ -23,6 +23,19 @@
       }
       .lang-stats { font-size: var(--f-sm); text-align: right; white-space: nowrap; }
       .lang-pct { font-weight: var(--f-wt-b); }
+      .metric-card { padding: var(--s-md) var(--s-lg); }
+      @media (max-width: 48rem) {
+        .metric-card { padding: var(--s-md); }
+        .lang-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-xs) var(--s-md); }
+        .lang-row + .lang-row { border-top: 1px solid var(--c-border); }
+        .lang-bar-track { grid-column: 1 / -1; grid-row: 2; }
+        .lang-stats { display: flex; flex-direction: column; align-items: flex-end; }
+        .lang-stats .dim { font-size: var(--f-xs); }
+        .lang-sep { display: none; }
+        .metric-head .pill-tabs { margin-left: 0 !important; margin-bottom: 0; width: 100%; }
+        .metric-head .pill-tab { flex: 1 1 0; }
+        .metric-filters select { flex: 1 1 0; min-width: 0; }
+      }
     </style>
     <template>
       <section :if="active">
@@ -32,7 +45,7 @@
         <!-- Teams: every group and lone distributor, all time and this month; totals match the header -->
         <div :if="(groups || []).length" class="card table-wrap" style="margin-bottom:var(--s-md)">
           <div class="card-header"><h3 style="margin:0; font-size:var(--f-lg)">Teams</h3></div>
-          <table>
+          <table class="table-cards">
             <thead>
               <tr>
                 <th>Team</th>
@@ -44,15 +57,15 @@
             <tbody>
               <tr :each="g in groups">
                 <td style="font-weight:var(--f-wt-b)" :text="g.name"></td>
-                <td style="text-align:right">
+                <td style="text-align:right" data-label="Books">
                   <div :text="g.books.toLocaleString()"></div>
                   <div class="dim" style="font-size:var(--f-sm)" :text="g.month_books ? g.month_books.toLocaleString() + ' this month' : 'none this month'"></div>
                 </td>
-                <td style="text-align:right">
+                <td style="text-align:right" data-label="Collected">
                   <div class="stat-ok" :text="'$' + fmtAmt(g.cents)"></div>
                   <div class="dim" style="font-size:var(--f-sm)" :text="g.month_cents ? '$' + fmtAmt(g.month_cents) + ' this month' : 'none this month'"></div>
                 </td>
-                <td style="text-align:right">
+                <td style="text-align:right" data-label="BBT %">
                   <div :class="pct(g.cost_cents, g.cents) != null && pct(g.cost_cents, g.cents) <= 50 ? 'stat-ok' : ''" :text="fmtPct(pct(g.cost_cents, g.cents))"></div>
                   <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :text="pct(g.month_cost_cents, g.month_cents) == null ? 'none this month' : fmtPct(pct(g.month_cost_cents, g.month_cents)) + ' this month'"></div>
                 </td>
@@ -61,15 +74,15 @@
             <tfoot :scope="{t: teamTotal()}">
               <tr style="font-weight:var(--f-wt-b)">
                 <td>Total</td>
-                <td style="text-align:right">
+                <td style="text-align:right" data-label="Books">
                   <div :text="t.books.toLocaleString()"></div>
                   <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :text="t.month_books.toLocaleString() + ' this month'"></div>
                 </td>
-                <td style="text-align:right">
+                <td style="text-align:right" data-label="Collected">
                   <div class="stat-ok" :text="'$' + fmtAmt(t.cents)"></div>
                   <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :text="'$' + fmtAmt(t.month_cents) + ' this month'"></div>
                 </td>
-                <td style="text-align:right">
+                <td style="text-align:right" data-label="BBT %">
                   <div :class="pct(t.cost_cents, t.cents) != null && pct(t.cost_cents, t.cents) <= 50 ? 'stat-ok' : ''" :text="fmtPct(pct(t.cost_cents, t.cents))"></div>
                   <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :text="pct(t.month_cost_cents, t.month_cents) == null ? 'none this month' : fmtPct(pct(t.month_cost_cents, t.month_cents)) + ' this month'"></div>
                 </td>
@@ -79,8 +92,8 @@
         </div>
 
         <!-- Most distributed titles, to guide the next order -->
-        <div :if="cantop" class="card" style="padding:var(--s-md) var(--s-lg); margin-bottom:var(--s-md); --name-w:22rem" :scope="{top: topRows()}">
-          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-sm) var(--s-md); margin-bottom:var(--s-sm)">
+        <div :if="cantop" class="card metric-card" style="margin-bottom:var(--s-md); --name-w:22rem" :scope="{top: topRows()}">
+          <div class="metric-head" style="display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-sm) var(--s-md); margin-bottom:var(--s-sm)">
             <h3 style="margin:0; font-size:var(--f-lg)">Most distributed books</h3>
             <span :if="top.rows.length" class="dim" style="font-size:var(--f-sm)"
               :text="top.total.toLocaleString() + ' books · ' + top.rows.length + (top.rows.length === 1 ? ' title' : ' titles')"></span>
@@ -90,7 +103,7 @@
               <button type="button" class="pill-tab" role="tab" :class="{'pill-tab-active': topperiod === 'all'}" :onclick="emit('topperiod', 'all')">All Time</button>
             </div>
           </div>
-          <div :if="(topbooks || []).length" style="display:flex; flex-wrap:wrap; gap:var(--s-sm); margin-bottom:var(--s-sm)">
+          <div :if="(topbooks || []).length" class="metric-filters" style="display:flex; flex-wrap:wrap; gap:var(--s-sm); margin-bottom:var(--s-sm)">
             <select aria-label="Language" style="width:auto; font-size:var(--f-sm)" :onchange="e => topLang = e.target.value">
               <option value="" :selected="!topLang">All languages</option>
               <option :each="l in topOptions('language')" :value="l" :text="l" :selected="l === topLang"></option>
@@ -115,7 +128,7 @@
             <div class="lang-bar-track"><div class="lang-bar" :style="{width: r.pct + '%'}"></div></div>
             <span class="lang-stats">
               <span class="lang-pct" :text="r.qty.toLocaleString() + ' distributed'"></span>
-              <span class="dim" :text="r.stock == null ? '' : ' · ' + r.stock.toLocaleString() + ' in stock'"></span>
+              <span :if="r.stock != null" class="dim"><span class="lang-sep"> · </span><span :text="r.stock.toLocaleString() + ' in stock'"></span></span>
             </span>
           </div>
         </div>
@@ -124,7 +137,7 @@
         <div :if="!loading && !books.length && !error" class="dim" style="padding:var(--s-lg); text-align:center">No books in catalog yet.</div>
 
         <div :if="books.length" style="display:flex; flex-direction:column; gap:var(--s-md)">
-          <div :each="sec in SECTIONS" class="card" style="padding:var(--s-md) var(--s-lg)"
+          <div :each="sec in SECTIONS" class="card metric-card"
             :style="{'--name-w': sec.nameWidth}" :scope="{bd: breakdown(sec.field)}">
             <div style="display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--s-sm) var(--s-md); margin-bottom:var(--s-sm)">
               <h3 style="margin:0; font-size:var(--f-lg)" :text="sec.title"></h3>
@@ -137,7 +150,7 @@
               <div class="lang-bar-track"><div class="lang-bar" :style="{width: r.pct + '%'}"></div></div>
               <span class="lang-stats">
                 <span class="lang-pct" :text="r.pct + '%'"></span>
-                <span class="dim" :text="' · ' + r.units + ' units · ' + r.titles + ' title' + (r.titles === 1 ? '' : 's')"></span>
+                <span class="dim"><span class="lang-sep"> · </span><span :text="r.units + ' units · ' + r.titles + ' title' + (r.titles === 1 ? '' : 's')"></span></span>
               </span>
             </div>
           </div>

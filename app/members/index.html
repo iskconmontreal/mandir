@@ -50,10 +50,10 @@ preloads:
       <thead>
         <tr>
           <th class="th-sort" :class="sortCls('data.name')" :onclick="sort('data.name')">Name</th>
-          <th class="th-sort" :class="sortCls('data.email')" :onclick="sort('data.email')">Email</th>
-          <th class="th-sort" :class="sortCls('data.phone')" :onclick="sort('data.phone')">Phone</th>
-          <th class="th-sort" :class="sortCls('data.role')" :onclick="sort('data.role')">Role</th>
-          <th class="th-sort" :class="sortCls('created_at')" :onclick="sort('created_at')">Joined</th>
+          <th class="th-sort m-hide" :class="sortCls('data.email')" :onclick="sort('data.email')">Email</th>
+          <th class="th-sort m-hide" :class="sortCls('data.phone')" :onclick="sort('data.phone')">Phone</th>
+          <th class="th-sort m-hide" :class="sortCls('data.role')" :onclick="sort('data.role')">Role</th>
+          <th class="th-sort m-hide" :class="sortCls('created_at')" :onclick="sort('created_at')">Joined</th>
         </tr>
       </thead>
       <tbody>
@@ -62,16 +62,17 @@ preloads:
             <span :html="hl(m.spiritual_name || m.name || '—', search)"></span>
             <span :if="m.status" class="badge" style="margin-left:var(--s-xs); font-size:var(--f-xs)" :text="m.status"></span>
             <span :if="m._user_id" class="badge" style="margin-left:var(--s-xs); font-size:var(--f-xs); background:rgba(107,92,231,.1); color:var(--c-accent)">User</span>
+            <div class="m-only dim" :html="hl([m.email, m.phone].filter(Boolean).join(' · ') || '—', search)"></div>
           </td>
-          <td :html="hl(m.email || '—', search)"></td>
-          <td :html="hl(m.phone || '—', search)"></td>
-          <td>
+          <td class="m-hide" :html="hl(m.email || '—', search)"></td>
+          <td class="m-hide" :html="hl(m.phone || '—', search)"></td>
+          <td class="m-hide">
             <span :if="m.roles?.length">
               <span :each="r in m.roles" class="badge" style="margin-right:var(--s-xs)" :text="r"></span>
             </span>
             <span :if="!m.roles?.length" class="badge" :text="m.role || '—'"></span>
           </td>
-          <td class="dim" :text="m.joined || '—'"></td>
+          <td class="dim m-hide" :text="m.joined || '—'"></td>
         </tr>
         <tr :if="!members.length && !loadErr">
           <td colspan="5" class="dim" style="text-align:center; padding:var(--s-lg)" :text="loading ? 'Loading…' : 'No members found'"></td>

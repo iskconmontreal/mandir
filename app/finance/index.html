@@ -1418,7 +1418,7 @@ preloads:
         s.expPrevMonth = summary.exp_prev_month || 0
         s.donorsMonth = summary.donors_month || 0
         s.donorsPrevMonth = summary.donors_prev_month || 0
-        s.donorRows = (donors.items || []).map(d => ({ ...d, lastDate: d.last_date }))
+        s.donorRows = (donors.items || []).map(d => ({ ...d, lastDate: (d.last_date || '').slice(0, 10) }))
         s.donorTotal = donors.total || 0
         const { names, unames, emails } = parseMemberNames(mem.items || [])
         s.memberNames = names

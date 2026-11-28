@@ -1,15 +1,20 @@
 <define-element>
   <sankirtan-leaderboard-tab active:boolean="false" results:array period:string="month" loading:boolean="false" error:string="" monthlabel:string="" monthoffset:number="0" canbooks:boolean="false" canswitch:boolean="false" shown:boolean="false" distributed:array booksloading:boolean="false" bookserror:string="">
-    <style>:host { display: contents; }</style>
+    <style>
+      :host { display: contents; }
+      .lb-detail { padding-left: var(--s-xl); }
+      @media (max-width: 48rem) { .lb-detail { padding-left: var(--s-sm); } }
+    </style>
     <template>
       <section :if="active">
 
-        <label :if="canswitch" style="display:flex; align-items:center; gap:var(--s-sm); margin-bottom:var(--s-lg); cursor:pointer">
+        <label :if="canswitch" style="display:flex; align-items:center; gap:var(--s-sm); margin-bottom:var(--s-lg); cursor:pointer; font-weight:var(--f-wt)">
           <input type="checkbox" style="width:auto; margin:0" :checked="shown" :onchange="e => emit('switch', e.target.checked)">
           Show the leaderboard to devotees (POS and Mandir)
         </label>
 
         <!-- Period selector — the month pill steps back through past months -->
+        <div class="pill-row">
         <div class="pill-tabs" style="margin-bottom:var(--s-lg)" role="tablist">
           <span class="pill-tab pill-month" :class="{'pill-tab-active': period === 'month'}">
             <button type="button" class="pill-step" aria-label="Previous month"
@@ -37,6 +42,7 @@
             :class="{'pill-tab-active': view === 'group'}"
             :onclick="setView('group')">Groups</button>
         </div>
+        </div>
 
         <div :if="error" class="login-error" :text="error"></div>
         <div :if="loading" class="dim" style="padding:var(--s-lg); text-align:center">Loading…</div>
@@ -46,11 +52,11 @@
           <table>
             <thead>
               <tr>
-                <th style="width:3rem">#</th>
+                <th style="width:2.5rem">#</th>
                 <th class="th-sort" :class="sortCls('distributor_name')" :onclick="sort('distributor_name')">Distributor</th>
                 <th class="th-sort" style="text-align:right" :class="sortCls('points')" :onclick="sort('points')">Points</th>
-                <th class="th-sort" style="text-align:right" :class="sortCls('books')" :onclick="sort('books')">Books</th>
-                <th class="th-sort" style="text-align:right" :class="sortCls('collected_cents')" :onclick="sort('collected_cents')">Collected</th>
+                <th class="th-sort m-hide" style="text-align:right" :class="sortCls('books')" :onclick="sort('books')">Books</th>
+                <th class="th-sort m-hide" style="text-align:right" :class="sortCls('collected_cents')" :onclick="sort('collected_cents')">Collected</th>
                 <th class="th-sort" style="text-align:right" :class="sortCls('bbt_pct')" :onclick="sort('bbt_pct')" title="Temple cost ÷ donation — lower means more goes to the temple">BBT %</th>
               </tr>
             </thead>
@@ -67,18 +73,19 @@
                     :style="{transform: groupOpen[row.distributor_name] ? 'rotate(90deg)' : 'none'}"></span>
                   <span :text="row.distributor_name"></span>
                   <span :if="row.is_group" class="dim" :text="' · ' + row.members.length + (row.members.length === 1 ? ' devotee' : ' devotees')"></span>
+                  <div class="m-only dim" style="font-weight:var(--f-wt)" :text="row.books + ' books · $' + fmtAmt(row.collected_cents)"></div>
                 </td>
                 <td style="text-align:right"
                   :class="(sortBy === 'points' && i === 0) ? 'stat-ok' : ''"
                   :text="row.points"></td>
-                <td style="text-align:right" :text="row.books"></td>
-                <td style="text-align:right" :text="'$' + fmtAmt(row.collected_cents)"></td>
+                <td class="m-hide" style="text-align:right" :text="row.books"></td>
+                <td class="m-hide" style="text-align:right" :text="'$' + fmtAmt(row.collected_cents)"></td>
                 <td style="text-align:right"
                   :class="row.bbt_pct != null && row.bbt_pct <= 50 ? 'stat-ok' : ''"
                   :text="row.bbt_pct == null ? '—' : Math.round(row.bbt_pct) + '%'"></td>
               </tr>
               <tr :if="canOpen(row) && groupOpen[row.distributor_name]">
-                <td colspan="6" style="padding-left:var(--s-xl)">
+                <td colspan="6" class="lb-detail">
                   <div :if="row.is_group" class="stat-label" style="margin-bottom:var(--s-xs)">Devotees</div>
                   <div :each="m in sortedMembers(row)"
                     style="display:flex; align-items:center; gap:var(--s-sm); padding:var(--s-xs) 0; font-size:var(--f-sm)">
@@ -96,7 +103,7 @@
                       style="display:flex; align-items:center; gap:var(--s-sm); padding:var(--s-xs) 0; font-size:var(--f-sm)">
                       <span style="flex:1" :text="b.title"></span>
                       <span class="dim" :text="b.language || '—'"></span>
-                      <span style="min-width:3rem; text-align:right" :text="'×' + b.qty"></span>
+                      <span class="num" style="min-width:3rem; text-align:right" :text="'×' + b.qty"></span>
                     </div>
                   </div>
                 </td>
@@ -128,7 +135,7 @@
               <tr :each="b in bookRows()">
                 <td style="font-weight:var(--f-wt-b)" :text="b.title"></td>
                 <td class="dim" :text="b.language || '—'"></td>
-                <td style="text-align:right" :text="b.qty"></td>
+                <td class="num" style="text-align:right" :text="b.qty"></td>
               </tr>
             </tbody>
           </table>

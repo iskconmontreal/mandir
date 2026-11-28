@@ -135,6 +135,7 @@
 
 /* User area */
 .topbar-user {
+  position: relative;
   flex-shrink: 0;
 }
 .user-trigger {

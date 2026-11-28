@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{ page.title | default: "Home" }} — Mandir</title>
   <script type="importmap">{"imports":{"sprae":"{{ '/lib/sprae.js' | relative_url }}","lib/":"{{ '/lib/' | relative_url }}"}}</script>
   <link rel="modulepreload" href="{{ '/lib/sprae.js' | relative_url }}">
@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="{{ '/css/tokens.css' | relative_url }}">
   <link rel="stylesheet" href="{{ '/css/base.css' | relative_url }}">
   <link rel="stylesheet" href="{{ '/css/layout.css' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/css/mobile.css' | relative_url }}">
 </head>
 <body>
   <div class="progress loading"
@@ -30,7 +31,7 @@
         <img src="{{ '/assets/iskcon-montreal.svg' | relative_url }}" alt="ISKCON Montreal" width="64" height="64">
       </a>
 
-      <nav class="nav">
+      <nav class="nav" aria-label="Sections">
         <a :if="can('income:view') || can('expenses:view')" class="nav-item" :class="{active: active('finance')}" href="{{ '/app/finance/' | relative_url }}">
           <span :html="icon('nav_finance')"></span>
           Finance
@@ -48,7 +49,7 @@
       {% include components/health-status.html %}
       {% include components/backup-status.html %}
 
-      <div class="topbar-user" style="position:relative">
+      <div class="topbar-user">
         <button class="user-trigger" :onclick="userMenu = !userMenu" :onclick.outside="userMenu = false">
           <span :text="user?.meta?.spiritual_name || user?.meta?.name || user?.email?.split('@')[0] || 'User'"></span>
           <span :html="icon('chevron_down')"></span>

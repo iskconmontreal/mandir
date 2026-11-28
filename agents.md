@@ -37,6 +37,14 @@ Swagger: `https://api.iskconmontrealsankirtan.com/swagger/index.html`
 
 Use design tokens for visual decisions first: colors, spacing, padding, radius, shadows, typography, and semantic state styling should come from `css/tokens.css` or be derived from those tokens with `calc()`. Avoid raw hex, rgba, or ad-hoc spacing values in component CSS when an existing token or token-derived value can express it.
 
+## Phone Layout Rule
+
+Phone styles (≤48rem) live in `css/mobile.css`, loaded last: bottom tab bar, sticky top bar, 44pt controls (`--h-tap`), 16px inputs, no sideways page scroll. Pages must not re-link `layout.css` (it would override the phone layer).
+
+- `.m-hide` / `.m-only` — drop a column on phones and repeat its value as a dim line under the row title.
+- `table.table-cards` + `data-label` on cells — a row becomes a title line with labelled values.
+- `.pill-tabs`, `.seg-group` scroll inside themselves; wide tables go in `.table-wrap`.
+
 ## UI / Business Logic Separation
 
 JS `<script>` blocks contain **business logic only**: API calls, data transforms, auth guards, localStorage side effects. UI concerns live in **sprae markup**.

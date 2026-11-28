@@ -16,10 +16,10 @@
           </div>
         </div>
 
-        <div class="card" style="padding:var(--s-lg)">
+        <div class="card">
           <h3 style="margin-bottom:var(--s-md)">Monthly Summary (<span :text="year"></span>)</h3>
           <div class="table-wrap">
-            <table>
+            <table class="table-tight">
               <thead>
                 <tr>
                   <th>Month</th>
@@ -30,10 +30,10 @@
               </thead>
               <tbody>
                 <tr :each="g in months" class="row-link" :onclick="_drill(g)">
-                  <td :text="fmtMonthShort(g.key)"></td>
-                  <td style="text-align:right; color:var(--c-ok)" :text="'+$' + fmtAmt(g.incTotal)"></td>
-                  <td style="text-align:right; color:var(--c-err)" :text="'−$' + fmtAmt(g.expTotal)"></td>
-                  <td style="text-align:right">
+                  <td><span class="m-hide" :text="fmtMonthShort(g.key)"></span><span class="m-only" :text="fmtMonthShort(g.key).slice(0, 3)"></span></td>
+                  <td class="num" style="text-align:right; color:var(--c-ok)" :text="'+$' + fmtAmt(g.incTotal)"></td>
+                  <td class="num" style="text-align:right; color:var(--c-err)" :text="'−$' + fmtAmt(g.expTotal)"></td>
+                  <td class="num" style="text-align:right">
                     <strong :text="(g.net >= 0 ? '+$' : '−$') + fmtAmt(Math.abs(g.net))"></strong>
                   </td>
                 </tr>
@@ -45,7 +45,7 @@
           </div>
         </div>
 
-        <div class="card" style="margin-top:var(--s-lg);padding:var(--s-lg)">
+        <div class="card" style="margin-top:var(--s-lg)">
           <div class="card-header" style="margin-bottom:var(--s-md)">
             <h3 style="margin:0">Tax Receipts (<span :text="year"></span>)</h3>
           </div>
@@ -65,8 +65,8 @@
                 <tr :each="r in taxreceipts">
                   <td><span class="badge badge-ok" style="font-size:var(--f-xs)" :text="r.receipt_no"></span></td>
                   <td :text="r.donor_name"></td>
-                  <td style="text-align:right" :text="'$' + fmtAmt(r.eligible_amount || 0)"></td>
-                  <td :text="fmtDate(r.date_issued)"></td>
+                  <td class="num" style="text-align:right" :text="'$' + fmtAmt(r.eligible_amount || 0)"></td>
+                  <td class="num" :text="fmtDate(r.date_issued)"></td>
                   <td>
                     <span style="display:flex;gap:var(--s-xs);justify-content:flex-end">
                       <button type="button" class="btn btn-sm btn-icon btn-outline" title="Print receipt" :onclick="emit('printreceipt', r)" :html="printIcon"></button>

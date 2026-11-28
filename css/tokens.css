@@ -71,6 +71,9 @@
   --w-modal: 40rem;    /* modal dialog */
   --w-form:  24rem;    /* narrow form / toast */
   --h-input: 2.625rem;
+  --h-tap:    2.75rem;   /* 44pt minimum touch target */
+  --h-topbar: 3.25rem;   /* phone top bar */
+  --h-tabbar: 3.25rem;   /* phone bottom tab bar */
 
   /* Semantic tints — hover = momentary, active = persistent (badge/chip) */
   --c-white:          #fff;
