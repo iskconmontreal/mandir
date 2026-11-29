@@ -72,7 +72,9 @@
       @media (max-width: 48rem) {
         .sk-stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--s-sm); width: 100%; }
         .sk-stat { min-width: 0; padding-left: var(--s-sm); }
-        .sk-stat .stat-label { font-size: var(--f-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sk-stat .stat-label { font-size: var(--f-xs); }
+        .sk-alltime, .sk-sub { display: block; }
+        .sk-sep { display: none; }
         .sk-stat .stat-value { font-size: var(--f-lg); }
         .sk-stat .stat-sub { font-size: var(--f-xs); }
         .sk-stat-btn { position: static; }
@@ -85,22 +87,22 @@
       <div class="sk-stats" :scope="{st: stats()}" role="group" aria-label="Sankirtan totals">
 
         <div class="sk-stat">
-          <div class="stat-label"><span class="m-hide">Books distributed</span><span class="m-only">Books</span></div>
+          <div class="stat-label"><span class="m-hide">Books distributed</span><span class="m-only">Books</span><span class="sk-alltime"><span class="sk-sep"> · </span>all time</span></div>
           <div class="stat-value" :text="loading ? '—' : st.books.toLocaleString()"></div>
-          <div class="stat-sub dim" :text="loading ? '' : (st.monthBooks ? st.monthBooks.toLocaleString() + ' this month' : 'none this month')"></div>
+          <div class="stat-sub dim" :hidden="loading"><span class="sk-sub" :text="st.yearBooks.toLocaleString() + ' this year'"></span><span class="sk-sep"> · </span><span class="sk-sub" :text="st.monthBooks ? st.monthBooks.toLocaleString() + ' this month' : 'none this month'"></span></div>
         </div>
 
         <div class="sk-stat">
-          <div class="stat-label">Collected</div>
+          <div class="stat-label">Collected<span class="sk-alltime"><span class="sk-sep"> · </span>all time</span></div>
           <div class="stat-value stat-ok" :text="loading ? '—' : '$' + fmtAmt(st.cents)"></div>
-          <div class="stat-sub dim" :text="loading ? '' : (st.monthCents ? '$' + fmtAmt(st.monthCents) + ' this month' : 'none this month')"></div>
+          <div class="stat-sub dim" :hidden="loading"><span class="sk-sub" :text="'$' + fmtAmt(st.yearCents) + ' this year'"></span><span class="sk-sep"> · </span><span class="sk-sub" :text="st.monthCents ? '$' + fmtAmt(st.monthCents) + ' this month' : 'none this month'"></span></div>
         </div>
 
         <div class="sk-stat sk-stat-btn" tabindex="0" role="button" :aria-expanded="showPlaces ? 'true' : 'false'"
           title="Places visited — click to see which ones"
           :onclick="showPlaces = !showPlaces"
           :onkeydown="e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showPlaces = !showPlaces } if (e.key === 'Escape') showPlaces = false }">
-          <div class="stat-label"><span class="m-hide">Places visited</span><span class="m-only">Places</span></div>
+          <div class="stat-label"><span class="m-hide">Places visited</span><span class="m-only">Places</span><span class="sk-alltime"><span class="sk-sep"> · </span>all time</span></div>
           <div class="stat-value" :text="loading ? '—' : st.places.length.toLocaleString()"></div>
           <div class="stat-sub dim"><span :text="loading ? '' : st.outings.toLocaleString() + ' outing' + (st.outings === 1 ? '' : 's')"></span><span :if="!loading" class="sk-chevron" :class="{'sk-chevron-open': showPlaces}" :html="icon('chevron_right')" aria-hidden="true"></span></div>
 
@@ -176,11 +178,16 @@
         var canon = Object.keys(canonByKey).filter(Boolean)
 
         var month = new Date().toISOString().slice(0, 7)
-        var books = 0, cents = 0, monthBooks = 0, monthCents = 0, outings = 0
+        var year = month.slice(0, 4)
+        var books = 0, cents = 0, yearBooks = 0, yearCents = 0, monthBooks = 0, monthCents = 0, outings = 0
         var groups = {}
         ;(this.sessions || []).forEach(function(s) {
           books += s.total_books || 0
           cents += s.collected_cents || 0
+          if ((s.occurred_at || '').slice(0, 4) === year) {
+            yearBooks += s.total_books || 0
+            yearCents += s.collected_cents || 0
+          }
           if ((s.occurred_at || '').slice(0, 7) === month) {
             monthBooks += s.total_books || 0
             monthCents += s.collected_cents || 0
@@ -200,7 +207,7 @@
           var merged = Object.keys(g.sources).filter(function(k) { return aliases[k] }).map(function(k) { return { key: k, label: g.sources[k] } })
           return { key: g.key, visits: g.visits, variants: variants, merged: merged, label: canonByKey[g.key] || variants[0] }
         }).sort(function(a, b) { return b.visits - a.visits || a.label.localeCompare(b.label) })
-        return { books: books, cents: cents, monthBooks: monthBooks, monthCents: monthCents, outings: outings, places: places }
+        return { books: books, cents: cents, yearBooks: yearBooks, yearCents: yearCents, monthBooks: monthBooks, monthCents: monthCents, outings: outings, places: places }
       }
 
       this.closePlaces = function() { this.showPlaces = false; this.cancelAction() }

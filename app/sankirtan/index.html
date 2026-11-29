@@ -65,6 +65,9 @@ preloads:
   :active="activeTab === 'metrics'"
   :books="books"
   :groups="lbShown ? groupStats : []"
+  :teamperiod="teamPeriod"
+  :teamyears="teamYears"
+  :onteamperiod="e => loadGroupStats(e.detail)"
   :cantop="can('sankirtan:manage')"
   :topbooks="topBooks"
   :topperiod="topPeriod"
@@ -230,6 +233,8 @@ preloads:
     topLoading: false,
     topErr: null,
     groupStats: [],          // Metrics tab teams: [{ name, books, cents, month_books, month_cents }] per group or lone distributor
+    teamPeriod: String(new Date().getFullYear()),   // Teams table: a year ('2026') or 'all'
+    teamYears: [String(new Date().getFullYear())],  // years with sessions, newest first
     lbBooksLoading: false,
     lbBooksErr: null,
     orders: [],
@@ -423,6 +428,7 @@ preloads:
         // Swapping the list rebuilds every card; hold the page where it was.
         const y = window.scrollY
         s.sessions = res.items || res || []
+        s.teamYears = [...new Set([String(new Date().getFullYear()), ...s.sessions.map(x => (x.occurred_at || '').slice(0, 4)).filter(Boolean)])].sort().reverse()
         s.sessionsLoaded = true
         requestAnimationFrame(() => window.scrollTo(0, y))
       } catch (e) {
@@ -450,9 +456,16 @@ preloads:
 
     // Every leaderboard row (groups folded, the rest individual) so the Teams table
     // adds up to the header totals. Grouping comes from goloka.
-    async loadGroupStats() {
+    async loadGroupStats(period) {
+      if (period) s.teamPeriod = period
+      const p = s.teamPeriod, thisYear = String(new Date().getFullYear())
       try {
-        const [all, month] = await Promise.all([api.getSankirtanLeaderboard('all'), api.getSankirtanLeaderboard('month')])
+        // Past years go by range; `to` is Jan 1 of the next year (see monthRange).
+        const main = p === 'all' ? api.getSankirtanLeaderboard('all')
+          : p === thisYear ? api.getSankirtanLeaderboard('year')
+          : api.get(`/api/sankirtan/leaderboard?${new URLSearchParams({ from: `${p}-01-01`, to: `${+p + 1}-01-01` })}`)
+        const [all, month] = await Promise.all([main, p === 'all' || p === thisYear ? api.getSankirtanLeaderboard('month') : null])
+        if (p !== s.teamPeriod) return     // a newer pick answered first
         const monthBy = new Map((month?.results || []).map(r => [r.distributor_name, r]))
         s.groupStats = (all?.results || []).map(r => ({
           name: r.distributor_name,

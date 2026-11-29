@@ -42,6 +42,8 @@ test('books distributed: total card plus each row\'s own titles', async ({ page 
 
   // Teams live in the Metrics tab; the header keeps its three totals.
   await expect(page.locator('.sk-stat')).toHaveCount(3)
+  await expect(page.locator('.sk-stat').first()).toContainText('all time')
+  await expect(page.locator('.sk-stat').first()).toContainText('this year')
   await page.getByRole('tab', { name: 'Metrics' }).click()
   const teams = page.locator('.card').filter({ has: page.locator('h3', { hasText: 'Teams' }) })
   // Most distributed books, top first, with a period switch.
@@ -66,4 +68,11 @@ test('books distributed: total card plus each row\'s own titles', async ({ page 
   await expect(teams.locator('tbody tr')).toHaveCount(3)   // lone distributors are listed too
   await expect(teams.locator('tfoot')).toContainText('14')
   await expect(teams.locator('tfoot')).toContainText('$3,181.11')
+
+  // Teams open on the current year; All time is one pick away.
+  const year = String(new Date().getFullYear())
+  await expect(teams.getByLabel('Period')).toHaveValue(year)
+  await expect(teams.getByLabel('Period').locator('option').first()).toHaveText(year + ' so far')
+  await teams.getByLabel('Period').selectOption('all')
+  await expect(teams.locator('tfoot')).toContainText('this month')
 })

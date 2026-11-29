@@ -1,5 +1,5 @@
 <define-element>
-  <sankirtan-metrics-tab active:boolean="false" books:array groups:array cantop:boolean="false" topbooks:array topperiod:string="all" toploading:boolean="false" toperror:string="" loading:boolean="false" error:string="">
+  <sankirtan-metrics-tab active:boolean="false" books:array groups:array cantop:boolean="false" topbooks:array teamperiod:string="" teamyears:array topperiod:string="all" toploading:boolean="false" toperror:string="" loading:boolean="false" error:string="">
     <style>
       :host { display: contents; }
       .lang-row {
@@ -42,9 +42,15 @@
 
         <div :if="error" class="login-error" :text="error"></div>
 
-        <!-- Teams: every group and lone distributor, all time and this month; totals match the header -->
+        <!-- Teams: every group and lone distributor for the chosen year or all time; totals match the header -->
         <div :if="(groups || []).length" class="card table-wrap" style="margin-bottom:var(--s-md)">
-          <div class="card-header"><h3 style="margin:0; font-size:var(--f-lg)">Teams</h3></div>
+          <div class="card-header" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--s-sm) var(--s-md)">
+            <h3 style="margin:0; font-size:var(--f-lg)">Teams</h3>
+            <select aria-label="Period" style="width:auto; font-size:var(--f-sm)" :onchange="e => emit('teamperiod', e.target.value)">
+              <option :each="y in (teamyears || [])" :value="y" :text="y === thisYear ? y + ' so far' : y" :selected="y === teamperiod"></option>
+              <option value="all" :selected="teamperiod === 'all'">All time</option>
+            </select>
+          </div>
           <table class="table-cards">
             <thead>
               <tr>
@@ -59,15 +65,15 @@
                 <td style="font-weight:var(--f-wt-b)" :text="g.name"></td>
                 <td style="text-align:right" data-label="Books">
                   <div :text="g.books.toLocaleString()"></div>
-                  <div class="dim" style="font-size:var(--f-sm)" :text="g.month_books ? g.month_books.toLocaleString() + ' this month' : 'none this month'"></div>
+                  <div class="dim" style="font-size:var(--f-sm)" :hidden="!showMonth()" :text="g.month_books ? g.month_books.toLocaleString() + ' this month' : 'none this month'"></div>
                 </td>
                 <td style="text-align:right" data-label="Collected">
                   <div class="stat-ok" :text="'$' + fmtAmt(g.cents)"></div>
-                  <div class="dim" style="font-size:var(--f-sm)" :text="g.month_cents ? '$' + fmtAmt(g.month_cents) + ' this month' : 'none this month'"></div>
+                  <div class="dim" style="font-size:var(--f-sm)" :hidden="!showMonth()" :text="g.month_cents ? '$' + fmtAmt(g.month_cents) + ' this month' : 'none this month'"></div>
                 </td>
                 <td style="text-align:right" data-label="BBT %">
                   <div :class="pct(g.cost_cents, g.cents) != null && pct(g.cost_cents, g.cents) <= 50 ? 'stat-ok' : ''" :text="fmtPct(pct(g.cost_cents, g.cents))"></div>
-                  <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :text="pct(g.month_cost_cents, g.month_cents) == null ? 'none this month' : fmtPct(pct(g.month_cost_cents, g.month_cents)) + ' this month'"></div>
+                  <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :hidden="!showMonth()" :text="pct(g.month_cost_cents, g.month_cents) == null ? 'none this month' : fmtPct(pct(g.month_cost_cents, g.month_cents)) + ' this month'"></div>
                 </td>
               </tr>
             </tbody>
@@ -76,15 +82,15 @@
                 <td>Total</td>
                 <td style="text-align:right" data-label="Books">
                   <div :text="t.books.toLocaleString()"></div>
-                  <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :text="t.month_books.toLocaleString() + ' this month'"></div>
+                  <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :hidden="!showMonth()" :text="t.month_books.toLocaleString() + ' this month'"></div>
                 </td>
                 <td style="text-align:right" data-label="Collected">
                   <div class="stat-ok" :text="'$' + fmtAmt(t.cents)"></div>
-                  <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :text="'$' + fmtAmt(t.month_cents) + ' this month'"></div>
+                  <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :hidden="!showMonth()" :text="'$' + fmtAmt(t.month_cents) + ' this month'"></div>
                 </td>
                 <td style="text-align:right" data-label="BBT %">
                   <div :class="pct(t.cost_cents, t.cents) != null && pct(t.cost_cents, t.cents) <= 50 ? 'stat-ok' : ''" :text="fmtPct(pct(t.cost_cents, t.cents))"></div>
-                  <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :text="pct(t.month_cost_cents, t.month_cents) == null ? 'none this month' : fmtPct(pct(t.month_cost_cents, t.month_cents)) + ' this month'"></div>
+                  <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :hidden="!showMonth()" :text="pct(t.month_cost_cents, t.month_cents) == null ? 'none this month' : fmtPct(pct(t.month_cost_cents, t.month_cents)) + ' this month'"></div>
                 </td>
               </tr>
             </tfoot>
@@ -192,6 +198,8 @@
       // BBT % = temple cost ÷ donation; null when nothing was collected.
       this.pct = function(cost, collected) { return collected > 0 ? cost / collected * 100 : null }
       this.fmtPct = function(p) { return p == null ? '—' : Math.round(p) + '%' }
+      this.thisYear = String(new Date().getFullYear())
+      this.showMonth = function() { return this.teamperiod === 'all' || this.teamperiod === this.thisYear }
       this.teamTotal = function() {
         var t = { books: 0, cents: 0, cost_cents: 0, month_books: 0, month_cents: 0, month_cost_cents: 0 }
         ;(this.groups || []).forEach(function(g) {
