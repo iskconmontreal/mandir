@@ -235,7 +235,7 @@ preloads:
     topErr: null,
     groupStats: [],          // Metrics tab teams: [{ name, books, cents, month_books, month_cents }] per group or lone distributor
     teamPeriod: 'all',       // Teams table: 'all' or a year ('2026')
-    teamYears: [String(new Date().getFullYear() - 1), String(new Date().getFullYear())],  // last year, this year, plus any older year with sessions
+    teamYears: [String(new Date().getFullYear())],  // this year plus every year that has sessions
     teamLoaded: false,
     lbBooksLoading: false,
     lbBooksErr: null,

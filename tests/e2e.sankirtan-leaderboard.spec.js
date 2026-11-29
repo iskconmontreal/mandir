@@ -68,10 +68,10 @@ test('books distributed: total card plus each row\'s own titles', async ({ page 
   await expect(teams.locator('tfoot')).toContainText('14')
   await expect(teams.locator('tfoot')).toContainText('$3,181.11')
 
-  // Teams open on All time; last year and this year are always offered.
+  // Teams open on All time; this year is always offered.
   const year = new Date().getFullYear()
   await expect(teams.getByLabel('Period')).toHaveValue('all')
   await expect(teams.locator('tfoot')).toContainText('this month')
-  await teams.getByLabel('Period').selectOption(String(year - 1))
-  await expect(teams.locator('tfoot .dim').first()).toBeHidden()
+  await teams.getByLabel('Period').selectOption(String(year))
+  await expect(teams.locator('tfoot .dim').first()).toBeVisible()
 })
