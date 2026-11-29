@@ -65,6 +65,7 @@ preloads:
   :active="activeTab === 'metrics'"
   :books="books"
   :groups="lbShown ? groupStats : []"
+  :showteams="lbShown && teamLoaded"
   :teamperiod="teamPeriod"
   :teamyears="teamYears"
   :onteamperiod="e => loadGroupStats(e.detail)"
@@ -233,8 +234,9 @@ preloads:
     topLoading: false,
     topErr: null,
     groupStats: [],          // Metrics tab teams: [{ name, books, cents, month_books, month_cents }] per group or lone distributor
-    teamPeriod: String(new Date().getFullYear()),   // Teams table: a year ('2026') or 'all'
-    teamYears: [String(new Date().getFullYear())],  // years with sessions, newest first
+    teamPeriod: 'all',       // Teams table: 'all' or a year ('2026')
+    teamYears: [String(new Date().getFullYear() - 1), String(new Date().getFullYear())],  // last year, this year, plus any older year with sessions
+    teamLoaded: false,
     lbBooksLoading: false,
     lbBooksErr: null,
     orders: [],
@@ -428,7 +430,7 @@ preloads:
         // Swapping the list rebuilds every card; hold the page where it was.
         const y = window.scrollY
         s.sessions = res.items || res || []
-        s.teamYears = [...new Set([String(new Date().getFullYear()), ...s.sessions.map(x => (x.occurred_at || '').slice(0, 4)).filter(Boolean)])].sort().reverse()
+        s.teamYears = [...new Set([...s.teamYears, ...s.sessions.map(x => (x.occurred_at || '').slice(0, 4)).filter(Boolean)])].sort()
         s.sessionsLoaded = true
         requestAnimationFrame(() => window.scrollTo(0, y))
       } catch (e) {
@@ -466,6 +468,7 @@ preloads:
           : api.get(`/api/sankirtan/leaderboard?${new URLSearchParams({ from: `${p}-01-01`, to: `${+p + 1}-01-01` })}`)
         const [all, month] = await Promise.all([main, p === 'all' || p === thisYear ? api.getSankirtanLeaderboard('month') : null])
         if (p !== s.teamPeriod) return     // a newer pick answered first
+        s.teamLoaded = true
         const monthBy = new Map((month?.results || []).map(r => [r.distributor_name, r]))
         s.groupStats = (all?.results || []).map(r => ({
           name: r.distributor_name,

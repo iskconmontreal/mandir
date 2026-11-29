@@ -1,5 +1,5 @@
 <define-element>
-  <sankirtan-metrics-tab active:boolean="false" books:array groups:array cantop:boolean="false" topbooks:array teamperiod:string="" teamyears:array topperiod:string="all" toploading:boolean="false" toperror:string="" loading:boolean="false" error:string="">
+  <sankirtan-metrics-tab active:boolean="false" books:array groups:array showteams:boolean="false" cantop:boolean="false" topbooks:array teamperiod:string="" teamyears:array topperiod:string="all" toploading:boolean="false" toperror:string="" loading:boolean="false" error:string="">
     <style>
       :host { display: contents; }
       .lang-row {
@@ -43,15 +43,16 @@
         <div :if="error" class="login-error" :text="error"></div>
 
         <!-- Teams: every group and lone distributor for the chosen year or all time; totals match the header -->
-        <div :if="(groups || []).length" class="card table-wrap" style="margin-bottom:var(--s-md)">
+        <div :if="showteams" class="card table-wrap" style="margin-bottom:var(--s-md)">
           <div class="card-header" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--s-sm) var(--s-md)">
             <h3 style="margin:0; font-size:var(--f-lg)">Teams</h3>
             <select aria-label="Period" style="width:auto; font-size:var(--f-sm)" :onchange="e => emit('teamperiod', e.target.value)">
-              <option :each="y in (teamyears || [])" :value="y" :text="y === thisYear ? y + ' so far' : y" :selected="y === teamperiod"></option>
               <option value="all" :selected="teamperiod === 'all'">All time</option>
+              <option :each="y in (teamyears || [])" :value="y" :text="y" :selected="y === teamperiod"></option>
             </select>
           </div>
-          <table class="table-cards">
+          <div :hidden="(groups || []).length" class="dim" style="padding:var(--s-lg); text-align:center" :text="'No sessions recorded' + (teamperiod === 'all' ? ' yet.' : ' in ' + teamperiod + '.')"></div>
+          <table class="table-cards" :hidden="!(groups || []).length">
             <thead>
               <tr>
                 <th>Team</th>

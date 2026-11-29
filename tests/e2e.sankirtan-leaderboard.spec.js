@@ -68,10 +68,10 @@ test('books distributed: total card plus each row\'s own titles', async ({ page 
   await expect(teams.locator('tfoot')).toContainText('14')
   await expect(teams.locator('tfoot')).toContainText('$3,181.11')
 
-  // Teams open on the current year; All time is one pick away.
-  const year = String(new Date().getFullYear())
-  await expect(teams.getByLabel('Period')).toHaveValue(year)
-  await expect(teams.getByLabel('Period').locator('option').first()).toHaveText(year + ' so far')
-  await teams.getByLabel('Period').selectOption('all')
+  // Teams open on All time; last year and this year are always offered.
+  const year = new Date().getFullYear()
+  await expect(teams.getByLabel('Period')).toHaveValue('all')
   await expect(teams.locator('tfoot')).toContainText('this month')
+  await teams.getByLabel('Period').selectOption(String(year - 1))
+  await expect(teams.locator('tfoot .dim').first()).toBeHidden()
 })
