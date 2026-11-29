@@ -43,7 +43,6 @@ test('books distributed: total card plus each row\'s own titles', async ({ page 
   // Teams live in the Metrics tab; the header keeps its three totals.
   await expect(page.locator('.sk-stat')).toHaveCount(3)
   await expect(page.locator('.sk-stat').first()).toContainText('all time')
-  await expect(page.locator('.sk-stat').first()).toContainText('this year')
   await page.getByRole('tab', { name: 'Metrics' }).click()
   const teams = page.locator('.card').filter({ has: page.locator('h3', { hasText: 'Teams' }) })
   // Most distributed books, top first, with a period switch.

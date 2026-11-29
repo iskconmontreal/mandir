@@ -89,13 +89,13 @@
         <div class="sk-stat">
           <div class="stat-label"><span class="m-hide">Books distributed</span><span class="m-only">Books</span><span class="sk-alltime"><span class="sk-sep"> · </span>all time</span></div>
           <div class="stat-value" :text="loading ? '—' : st.books.toLocaleString()"></div>
-          <div class="stat-sub dim" :hidden="loading"><span class="sk-sub" :text="st.yearBooks.toLocaleString() + ' this year'"></span><span class="sk-sep"> · </span><span class="sk-sub" :text="st.monthBooks ? st.monthBooks.toLocaleString() + ' this month' : 'none this month'"></span></div>
+          <div class="stat-sub dim" :hidden="loading"><span :hidden="st.yearBooks === st.books"><span class="sk-sub" :text="st.yearBooks.toLocaleString() + ' this year'"></span><span class="sk-sep"> · </span></span><span class="sk-sub" :text="st.monthBooks ? st.monthBooks.toLocaleString() + ' this month' : 'none this month'"></span></div>
         </div>
 
         <div class="sk-stat">
           <div class="stat-label">Collected<span class="sk-alltime"><span class="sk-sep"> · </span>all time</span></div>
           <div class="stat-value stat-ok" :text="loading ? '—' : '$' + fmtAmt(st.cents)"></div>
-          <div class="stat-sub dim" :hidden="loading"><span class="sk-sub" :text="'$' + fmtAmt(st.yearCents) + ' this year'"></span><span class="sk-sep"> · </span><span class="sk-sub" :text="st.monthCents ? '$' + fmtAmt(st.monthCents) + ' this month' : 'none this month'"></span></div>
+          <div class="stat-sub dim" :hidden="loading"><span :hidden="st.yearCents === st.cents"><span class="sk-sub" :text="'$' + fmtAmt(st.yearCents) + ' this year'"></span><span class="sk-sep"> · </span></span><span class="sk-sub" :text="st.monthCents ? '$' + fmtAmt(st.monthCents) + ' this month' : 'none this month'"></span></div>
         </div>
 
         <div class="sk-stat sk-stat-btn" tabindex="0" role="button" :aria-expanded="showPlaces ? 'true' : 'false'"
