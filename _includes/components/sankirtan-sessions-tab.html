@@ -116,7 +116,7 @@
                 </div>
               </div>
               <div :if="sess._loadingBooks" class="dim" style="font-size:var(--f-sm)">Loading…</div>
-              <div :if="!sess._loadingBooks && !sess.books?.length" class="dim" style="font-size:var(--f-sm)">No book details recorded.</div>
+              <div :if="!sess._loadingBooks && !sess.books?.length" class="dim" style="font-size:var(--f-sm)" :text="sess.collected_cents > 0 ? 'Donation only — no books.' : 'No book details recorded.'"></div>
               <table :if="sess.books?.length" style="font-size:var(--f-sm)">
                 <thead>
                   <tr>
@@ -539,10 +539,10 @@
         var books = f.books
           .filter(function(b) { return b.book_id && b.qty > 0 })
           .map(function(b) { return { book_id: b.book_id, qty: b.qty } })
-        if (!books.length) { self.editErr = 'At least one book is required'; return }
         var payments = f.payments
           .filter(function(p) { return (parseFloat(p.amount) || 0) > 0 })
           .map(function(p) { return { method: p.method, amount_cents: Math.round(parseFloat(p.amount) * 100) } })
+        if (!books.length && !payments.length) { self.editErr = 'Add a book or a payment'; return }
         self.savingEdit = true
         self.editErr = null
         self.api.updateSankirtanSession(self.editSession.id, {
