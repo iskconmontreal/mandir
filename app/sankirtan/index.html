@@ -6,8 +6,12 @@ preloads:
 <div class="page-header" style="display:flex; justify-content:space-between; align-items:flex-start; gap:var(--s-lg) var(--s-xl); flex-wrap:wrap">
   <div>
     <h1>Sankirtan</h1>
-    <a :if="full && can('sankirtan:manage')" href="https://iskconmontrealsankirtan.com/admin/books"
-       target="_blank" rel="noopener" class="btn btn-outline btn-sm">Digital books ledger ↗</a>
+    <div style="display:flex; flex-wrap:wrap; gap:var(--s-sm)">
+      <a :if="full && can('sankirtan:manage')" href="https://iskconmontrealsankirtan.com/admin/books"
+         target="_blank" rel="noopener" class="btn btn-outline btn-sm">Digital books ledger ↗</a>
+      <a :if="full" href="/assets/bbt-price-list.pdf" target="_blank" rel="noopener"
+         class="btn btn-outline btn-sm" title="BBT Los Angeles — inventory as of Aug 16, 2026">BBT price list ↗</a>
+    </div>
   </div>
   <sankirtan-stats :if="full" :sessions="sessions" :aliases="placeAliases" :loading="!sessionsLoaded && !sessionsErr"
     :canmerge="can('settings:manage')" :onaliases="e => savePlaceAliases(e.detail)"></sankirtan-stats>

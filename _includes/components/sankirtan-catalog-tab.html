@@ -138,8 +138,6 @@
             type="button" class="btn btn-outline"
             :onclick="filterSearch=''; filterType=''; filterSize=''; filterLanguage=''; filterCover=''; filterNeedOrder=false">Clear</button>
           <div class="filter-bar-actions" style="margin-left:auto; display:flex; gap:var(--s-xs)">
-            <a class="btn btn-outline" href="/assets/bbt-price-list.pdf" target="_blank" rel="noopener"
-              title="BBT price list — inventory as of Aug 16, 2026">BBT price list</a>
             <button :if="canmanage" type="button" class="btn btn-outline"
               :class="{'btn-loading': importing}"
               :onclick="(host || document).querySelector('#catalog-import-input')?.click()">Import</button>
