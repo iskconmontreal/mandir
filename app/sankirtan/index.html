@@ -71,6 +71,7 @@ preloads:
   :onteamperiod="e => loadGroupStats(e.detail)"
   :months="monthStats"
   :activity="teamActivity"
+  :firstmonth="firstMonth"
   :monthyear="monthYear"
   :onmonthyear="e => loadMonthStats(e.detail)"
   :cantop="can('sankirtan:manage')"
@@ -226,6 +227,7 @@ preloads:
 
   // Titles ranked by copies distributed, every distributor and language together.
   const topBounds = (period) => {
+    if (period === 'month') return { from: monthRange(0).from }
     if (period === 'year') return { from: `${new Date().getFullYear()}-01-01` }
     if (period === '90d') return { from: new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10) }
     return {}
@@ -270,13 +272,14 @@ preloads:
     lbBooks: [],
     lbOn: false,             // org setting; hidden until it loads so a devotee never sees it flash
     topBooks: [],            // Metrics tab: [{ book_id, title, language, category, qty }] most distributed first
-    topPeriod: 'all',        // all | year | 90d
+    topPeriod: 'all',        // all | year | 90d | month
     topLoading: false,
     topErr: null,
     groupStats: [],          // Metrics tab teams: [{ name, books, cents, month_books, month_cents }] per group or lone distributor
     teamPeriod: 'all',       // Teams table: 'all' or a year ('2026')
     teamYears: [String(new Date().getFullYear())],  // this year plus every year that has sessions
     teamLoaded: false,
+    firstMonth: '',          // 'YYYY-MM' of the very first session; nothing is listed before it
     teamActivity: [],        // per group: [{ name, first, last, last_books }] session dates (YYYY-MM-DD)
     monthYear: String(new Date().getFullYear()),
     monthStats: { teams: [], rows: [], foot: { cells: [], total: { books: 0, cents: 0, cost_cents: 0 } } },   // Metrics tab: one row per month of monthYear
@@ -475,7 +478,9 @@ preloads:
         s.sessions = res.items || res || []
         s.teamYears = [...new Set([...s.teamYears, ...s.sessions.map(x => (x.occurred_at || '').slice(0, 4)).filter(Boolean)])].sort()
         s.sessionsLoaded = true
+        s.firstMonth = s.sessions.reduce((min, x) => { const m = (x.occurred_at || '').slice(0, 7); return m && (!min || m < min) ? m : min }, '')
         s.refreshTeamActivity()
+        if (s.activeTab === 'metrics') s.loadMonthStats()
         requestAnimationFrame(() => window.scrollTo(0, y))
       } catch (e) {
         s.sessionsErr = e.message || 'Failed to load sessions'
@@ -557,11 +562,13 @@ preloads:
       if (year) s.monthYear = year
       const y = +s.monthYear, now = new Date()
       const last = y === now.getFullYear() ? now.getMonth() + 1 : 12
+      // The first year starts at the month of the very first session.
+      const first = +s.firstMonth.slice(0, 4) === y ? +s.firstMonth.slice(5) : 1
+      const nums = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i)
       try {
-        const res = await Promise.all(Array.from({ length: last }, (_, i) =>
-          api.get(`/api/sankirtan/leaderboard?${new URLSearchParams(monthBounds(y, i + 1))}`)))
+        const res = await Promise.all(nums.map(m => api.get(`/api/sankirtan/leaderboard?${new URLSearchParams(monthBounds(y, m))}`)))
         if (y !== +s.monthYear) return     // a newer pick answered first
-        s.monthStats = monthTable(res.map((r, i) => ({ key: monthBounds(y, i + 1).from.slice(0, 7), results: r?.results || [] })))
+        s.monthStats = monthTable(res.map((r, i) => ({ key: monthBounds(y, nums[i]).from.slice(0, 7), results: r?.results || [] })))
       } catch { /* the Teams table still shows the totals */ }
     },
 

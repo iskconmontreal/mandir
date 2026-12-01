@@ -1,5 +1,5 @@
 <define-element>
-  <sankirtan-metrics-tab active:boolean="false" books:array groups:array showteams:boolean="false" cantop:boolean="false" topbooks:array teamperiod:string="" teamyears:array months:object activity:array monthyear:string="" topperiod:string="all" toploading:boolean="false" toperror:string="" loading:boolean="false" error:string="">
+  <sankirtan-metrics-tab active:boolean="false" books:array groups:array showteams:boolean="false" cantop:boolean="false" topbooks:array teamperiod:string="" teamyears:array months:object activity:array firstmonth:string="" monthyear:string="" topperiod:string="all" toploading:boolean="false" toperror:string="" loading:boolean="false" error:string="">
     <style>
       :host { display: contents; }
       .lang-row {
@@ -25,6 +25,11 @@
       .lang-pct { font-weight: var(--f-wt-b); }
       .metric-card { padding: var(--s-md) var(--s-lg); }
       .quiet { color: var(--c-warn-text); }
+      .lang-pie { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-md) var(--s-xl); padding: var(--s-sm) 0 var(--s-md); margin-bottom: var(--s-md); border-bottom: 1px solid var(--c-border); }
+      .pie { width: 9rem; height: 9rem; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; }
+      .pie-hole { width: 62%; height: 62%; border-radius: 50%; background: var(--c-surface); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
+      .pie-legend { font-size: var(--f-sm); min-width: 14rem; }
+      .pie-row { display: grid; grid-template-columns: 0.75rem minmax(0, 1fr) auto 3rem; align-items: center; gap: var(--s-sm); padding: calc(var(--s-xs) / 2) 0; }
       .month-chart { padding: var(--s-md) var(--s-lg); border-bottom: 1px solid var(--c-border); }
       .mc-legend { display: flex; flex-wrap: wrap; gap: var(--s-xs) var(--s-md); font-size: var(--f-sm); }
       .mc-key { display: inline-flex; align-items: center; gap: var(--s-xs); }
@@ -40,7 +45,18 @@
                     linear-gradient(var(--c-border), var(--c-border)) 0 50% / 100% 1px no-repeat;
       }
       .mc-col { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
-      .mc-col:hover { background: var(--c-neutral-hover); }
+      .mc-col { position: relative; outline: none; }
+      .mc-col:hover, .mc-col:focus { background: var(--c-neutral-hover); }
+      .mc-tip {
+        display: none; position: absolute; top: 0; left: 100%; z-index: 2;
+        padding: var(--s-sm) var(--s-md); white-space: nowrap; font-size: var(--f-sm);
+        background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--r-md);
+      }
+      .mc-right .mc-tip { left: auto; right: 100%; }
+      .mc-col:hover .mc-tip, .mc-col:focus .mc-tip { display: block; }
+      .mc-tip-row { display: grid; grid-template-columns: 0.75rem auto 1fr; align-items: center; gap: var(--s-sm); margin-top: var(--s-xs); }
+      .mc-tip-val { text-align: right; color: var(--c-text-dim); padding-left: var(--s-md); }
+      .mc-tip-total { font-weight: var(--f-wt-b); border-top: 1px solid var(--c-border); padding-top: var(--s-xs); }
       .mc-stack { display: flex; flex-direction: column-reverse; gap: 2px; width: 60%; max-width: 1.5rem; border-radius: 4px 4px 0 0; overflow: hidden; }
       .mc-stack.mc-grouped { flex-direction: row; align-items: flex-end; width: 80%; max-width: 3rem; border-radius: 0; }
       .mc-grouped .mc-seg { border-radius: 4px 4px 0 0; }
@@ -54,10 +70,14 @@
         .lang-stats { display: flex; flex-direction: column; align-items: flex-end; }
         .lang-stats .dim { font-size: var(--f-xs); }
         .lang-sep { display: none; }
+        .lang-pie { justify-content: center; }
+        .pie-legend { flex: 1 1 100%; }
         .month-chart { padding: var(--s-md); }
         .month-chart .pill-tabs { margin-left: 0 !important; width: 100%; }
         .month-chart .pill-tab { flex: 1 1 0; }
-        .mc-plot { height: 9rem; }
+        .mc-plot { height: 9rem; position: relative; }
+        .mc-col { position: static; }
+        .mc-tip, .mc-right .mc-tip { left: 0; right: 0; white-space: normal; }
         .month-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .metric-head .pill-tabs { margin-left: 0 !important; margin-bottom: 0; width: 100%; }
         .metric-head .pill-tab { flex: 1 1 0; }
@@ -95,7 +115,7 @@
               <tr :each="g in groups">
                 <td>
                   <div style="font-weight:var(--f-wt-b)" :text="g.name"></div>
-                  <div class="dim" style="font-size:var(--f-sm)" :class="{quiet: actQuiet(g.name)}" :hidden="!actText(g.name)" :text="actText(g.name)"></div>
+                  <div class="dim" style="font-size:var(--f-sm)" :class="{quiet: actQuiet(g.name)}" :hidden="!showMonth() || !actText(g.name)" :text="actText(g.name)"></div>
                 </td>
                 <td style="text-align:right" data-label="Books">
                   <div :text="g.books.toLocaleString()"></div>
@@ -154,7 +174,18 @@
             <div class="mc-body" :scope="{ch: chart()}" role="img" :aria-label="({books: 'Books', cents: 'Dollars collected', bbt: 'BBT percent'})[chartMetric] + ' per month by team, ' + monthyear + '. The table below has the same numbers.'">
               <div class="mc-ticks"><span :each="t in ch.ticks" :text="t"></span></div>
               <div class="mc-plot">
-                <div :each="c in ch.cols" class="mc-col" :title="c.tip">
+                <div :each="c in ch.cols" class="mc-col" :class="{'mc-right': c.right}" tabindex="0">
+                  <div class="mc-tip" role="tooltip">
+                    <div style="font-weight:var(--f-wt-b)" :text="c.tip.title"></div>
+                    <div :each="t in c.tip.rows" class="mc-tip-row">
+                      <span class="mc-swatch" :style="'background:' + t.color"></span>
+                      <span :text="t.name || 'Individuals'"></span>
+                      <span class="mc-tip-val" :text="t.text"></span>
+                    </div>
+                    <div class="mc-tip-row mc-tip-total">
+                      <span></span><span>Total</span><span class="mc-tip-val" :text="c.tip.total"></span>
+                    </div>
+                  </div>
                   <div class="mc-stack" :class="{'mc-grouped': ch.grouped}" :style="c.style">
                     <div :each="g in c.segs" class="mc-seg" :hidden="!g.v && !ch.grouped" :style="g.style"></div>
                   </div>
@@ -209,9 +240,28 @@
             <span :if="top.rows.length" class="dim" style="font-size:var(--f-sm)"
               :text="top.total.toLocaleString() + ' books · ' + top.rows.length + (top.rows.length === 1 ? ' title' : ' titles')"></span>
             <div class="pill-tabs" style="margin-left:auto" role="tablist">
+              <button type="button" class="pill-tab" role="tab" :class="{'pill-tab-active': topperiod === 'month'}" :onclick="emit('topperiod', 'month')">This Month</button>
               <button type="button" class="pill-tab" role="tab" :class="{'pill-tab-active': topperiod === '90d'}" :onclick="emit('topperiod', '90d')">Last 90 days</button>
               <button type="button" class="pill-tab" role="tab" :class="{'pill-tab-active': topperiod === 'year'}" :onclick="emit('topperiod', 'year')">This Year</button>
               <button type="button" class="pill-tab" role="tab" :class="{'pill-tab-active': topperiod === 'all'}" :onclick="emit('topperiod', 'all')">All Time</button>
+            </div>
+          </div>
+          <!-- Share of each language in the chosen period; the list beside it carries the exact numbers -->
+          <div class="lang-pie" :hidden="!(topbooks || []).length" :scope="{pie: langPie()}">
+            <div class="pie" role="img" :aria-label="'Books by language: ' + pie.rows.map(r => r.name + ' ' + r.pct + '%').join(', ')" :style="pie.style">
+              <div class="pie-hole">
+                <span style="font-weight:var(--f-wt-b); font-size:var(--f-lg)" :text="pie.total.toLocaleString()"></span>
+                <span class="dim" style="font-size:var(--f-xs)">books</span>
+              </div>
+            </div>
+            <div class="pie-legend">
+              <div style="font-weight:var(--f-wt-b); margin-bottom:var(--s-xs)">By language</div>
+              <div :each="r in pie.rows" class="pie-row">
+                <span class="mc-swatch" :style="'background:' + r.color"></span>
+                <span :text="r.name"></span>
+                <span class="dim" :text="r.qty.toLocaleString()"></span>
+                <span style="font-weight:var(--f-wt-b); text-align:right" :text="r.pct + '%'"></span>
+              </div>
             </div>
           </div>
           <div :if="(topbooks || []).length" class="metric-filters" style="display:flex; flex-wrap:wrap; gap:var(--s-sm); margin-bottom:var(--s-sm)">
@@ -309,7 +359,8 @@
       this.monthsOf = function(y) {
         var n = y === this.thisYear ? new Date().getMonth() + 1 : 12, out = []
         for (var m = n; m >= 1; m--) out.push(y + '-' + (m < 10 ? '0' : '') + m)
-        return out
+        var first = this.firstmonth
+        return first ? out.filter(function(k) { return k >= first }) : out
       }
       this.monthName = function(key) { return new Date(+key.slice(0, 4), +key.slice(5) - 1, 1).toLocaleDateString(undefined, { month: 'long' }) }
       this.periodLabel = function(p) { return p.length === 7 ? this.monthName(p) + ' ' + p.slice(0, 4) : p }
@@ -322,6 +373,29 @@
         })
         return t
       }
+      // Languages of the period's books: the five biggest, the rest as "Other". A language keeps
+      // the colour it first got, whatever the period.
+      this.langSlot = {}
+      this.langPie = function() {
+        var self = this, by = {}, total = 0
+        ;(this.topbooks || []).forEach(function(r) { var k = r.language || 'Unspecified'; by[k] = (by[k] || 0) + r.qty; total += r.qty })
+        var list = Object.keys(by).map(function(k) { return { name: k, qty: by[k] } }).sort(function(a, b) { return b.qty - a.qty })
+        var rows = list.slice(0, 5), rest = list.slice(5).reduce(function(n, r) { return n + r.qty }, 0)
+        rows.forEach(function(r) {
+          if (self.langSlot[r.name] == null) self.langSlot[r.name] = Object.keys(self.langSlot).length
+          r.color = self.langSlot[r.name] < 5 ? 'var(--c-cat-' + self.TEAM_COLORS[self.langSlot[r.name]] + ')' : 'var(--c-cat-' + ['blue', 'brown', 'amber'][self.langSlot[r.name] % 3] + ')'
+        })
+        if (rest) rows.push({ name: 'Other', qty: rest, color: 'var(--c-cat-gray)' })
+        var at = 0, gap = rows.length > 1 ? 0.5 : 0, stops = []
+        rows.forEach(function(r) {
+          var share = total ? r.qty / total * 100 : 0, end = at + share
+          r.pct = Math.round(share * 10) / 10
+          stops.push(r.color + ' ' + at + '% ' + Math.max(at, end - gap) + '%', 'var(--c-surface) ' + Math.max(at, end - gap) + '% ' + end + '%')
+          at = end
+        })
+        return { rows: rows, total: total, style: 'background:conic-gradient(' + (stops.join(',') || 'var(--c-border) 0 100%') + ')' }
+      }
+
       // Group activity: when it last went out, and when it last gave out a book.
       this.QUIET_DAYS = 30
       this.act = function(name) { return (this.activity || []).find(function(a) { return a.name === name }) }
@@ -370,13 +444,18 @@
         var rows = (m.rows || []).slice().reverse(), top = 0
         rows.forEach(function(r) { top = Math.max(top, grouped ? Math.max.apply(null, r.cells.map(val).concat(0)) : val(r.total)) })
         var max = this.niceMax(top)
-        var cols = rows.map(function(r) {
+        var cols = rows.map(function(r, idx) {
           var month = new Date(+r.key.slice(0, 4), +r.key.slice(5) - 1, 1)
-          var parts = r.cells.filter(function(c) { return c.books || c.cents }).map(function(c) { return (c.name || 'Individuals') + ': ' + (grouped && !c.cents ? '—' : fmt(val(c))) })
+          var stat = function(c) { return c.books || c.cents ? [c.books.toLocaleString() + (c.books === 1 ? ' book' : ' books'), c.cents ? '$' + (c.cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2 }) : '', c.cents ? 'BBT ' + self.fmtPct(self.pct(c.cost_cents, c.cents)) : ''].filter(Boolean).join(' · ') : c.sessions ? 'no books' : 'no activity' }
           return {
             label: month.toLocaleDateString(undefined, { month: 'short' }),
             initial: month.toLocaleDateString(undefined, { month: 'narrow' }),
-            tip: month.toLocaleDateString(undefined, { month: 'long' }) + ' — ' + (parts.length ? parts.concat('Total: ' + (grouped && !r.total.cents ? '—' : fmt(val(r.total)))).join(' · ') : 'nothing recorded'),
+            right: idx >= rows.length / 2,
+            tip: {
+              title: month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+              rows: r.cells.map(function(c) { return { name: c.name, color: color[c.name], text: stat(c) } }),
+              total: stat(r.total),
+            },
             style: 'height:' + (grouped ? 100 : val(r.total) / max * 100) + '%',
             segs: r.cells.map(function(c) {
               var v = val(c)

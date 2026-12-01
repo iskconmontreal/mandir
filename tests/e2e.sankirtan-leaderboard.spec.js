@@ -55,13 +55,18 @@ test('books distributed: total card plus each row\'s own titles', async ({ page 
   await expect(top).toContainText('12 books · 2 titles')
   await expect(top.locator('.lang-row').first()).toContainText('Bhagavad-gita')
   await expect(top.locator('.lang-row').first()).toContainText('8')
+  // Languages of the period: share of each, biggest first.
+  await expect(top.locator('.pie-row')).toHaveText([/English\s*8\s*66.7%/, /French\s*4\s*33.3%/])
+  await expect(top.locator('.pie-hole')).toContainText('12')
+  await top.getByRole('tab', { name: 'This Month' }).click()
+  await expect(top).toContainText('12 books · 2 titles')
   await top.getByRole('tab', { name: 'Last 90 days' }).click()
-  await top.getByLabel('Language').selectOption('French')
+  await top.getByLabel('Language', { exact: true }).selectOption('French')
   await expect(top.locator('.lang-row')).toHaveCount(1)
   await expect(top).toContainText('4 books · 1 title')
   await top.getByLabel('Cover type').selectOption('Soft cover')
   await expect(top).toContainText('No books match these filters.')
-  await top.getByLabel('Language').selectOption('')
+  await top.getByLabel('Language', { exact: true }).selectOption('')
   await expect(top.locator('.lang-row').first()).toContainText('Bhagavad-gita')
   await top.getByLabel('Cover type').selectOption('')
   await expect(top.locator('.lang-row')).toHaveCount(2)
@@ -86,11 +91,15 @@ test('books distributed: total card plus each row\'s own titles', async ({ page 
   const mm = String(new Date().getMonth() + 1).padStart(2, '0')
   await teams.getByLabel('Period').selectOption(`${year}-${mm}`)
   await expect(teams.locator('tfoot .dim').first()).toBeHidden()
+  await expect(teams.locator('tr', { hasText: 'Bhakti Academy' }).locator('.quiet')).toBeHidden()   // "last session" is about now, not a past month
 
+  // Months start at the first session ever (40 days ago here), not in January.
+  const firstDay = new Date(Date.now() - 40 * 864e5)
+  const monthCount = firstDay.getUTCFullYear() < year ? new Date().getMonth() + 1 : new Date().getMonth() - firstDay.getUTCMonth() + 1
   // Month by month: each group has its own column, lone distributors share one, plus the total.
   const months = page.locator('.card').filter({ has: page.locator('h3', { hasText: 'Month by month' }) })
   await expect(months.locator('thead th')).toHaveText(['Month', 'Bhakti Academy', 'Remy&Fern', 'Individuals', 'Total'])
-  await expect(months.locator('tbody tr')).toHaveCount(new Date().getMonth() + 1)
+  await expect(months.locator('tbody tr')).toHaveCount(monthCount)
   const first = months.locator('tbody tr').first()
   await expect(first.locator('td').nth(1)).toContainText('9 books')
   await expect(first.locator('td').nth(1)).toContainText('$2,681.11 · BBT 50%')
@@ -101,12 +110,16 @@ test('books distributed: total card plus each row\'s own titles', async ({ page 
   // The chart draws the same months, January first, and switches measure.
   const chart = months.locator('.month-chart')
   await expect(chart.locator('.mc-key')).toHaveText(['Bhakti Academy', 'Remy&Fern', 'Individuals'])
-  await expect(chart.locator('.mc-col')).toHaveCount(new Date().getMonth() + 1)
-  await expect(chart.locator('.mc-col').first()).toHaveAttribute('title', /Bhakti Academy: 9 books · Remy&Fern: 2 books · Individuals: 3 books · Total: 14 books/)
+  await expect(chart.locator('.mc-col')).toHaveCount(monthCount)
+  // Hovering a month shows every group's numbers and the total.
+  await chart.locator('.mc-col').first().hover()
+  const tip = chart.locator('.mc-col').first().locator('.mc-tip')
+  await expect(tip).toBeVisible()
+  await expect(tip.locator('.mc-tip-row').first()).toHaveText(/Bhakti Academy\s*9 books · \$2,681\.11 · BBT 50%/)
+  await expect(tip.locator('.mc-tip-row').nth(2)).toHaveText(/Individuals\s*3 books/)
+  await expect(tip.locator('.mc-tip-total')).toHaveText(/Total\s*14 books · \$3,181\.11 · BBT 42%/)
   await expect(chart.locator('.mc-ticks span').first()).toHaveText('20')
   await chart.getByRole('tab', { name: 'BBT %' }).click()
-  await expect(chart.locator('.mc-col').first()).toHaveAttribute('title', /Bhakti Academy: 50% .* Total: 42%/)
   await chart.getByRole('tab', { name: 'Collected' }).click()
   await expect(chart.getByRole('tab', { name: 'Collected' })).toHaveClass(/pill-tab-active/)
-  await expect(chart.locator('.mc-col').first()).toHaveAttribute('title', /Total: \$3,181\.11/)
 })
