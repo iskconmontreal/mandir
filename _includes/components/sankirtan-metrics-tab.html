@@ -373,24 +373,37 @@
         })
         return t
       }
-      // Languages of the period's books: the five biggest, the rest as "Other". A language keeps
-      // the colour it first got, whatever the period.
+      // Languages of the period's books, every one listed. A language keeps the colour it first
+      // got, whatever the period; past eight colours the rest share one grey slice.
       this.langSlot = {}
+      // A stack has no language of its own: it takes its books' language, or "Mixed languages".
+      this.lineLang = function(r, byId) {
+        if (r.language) return r.language
+        var b = byId[r.book_id]
+        if (b && b.language) return b.language
+        var seen = {}
+        ;((b && b.items) || []).forEach(function(it) { var c = byId[it.book_id]; if (c && c.language) seen[c.language] = true })
+        var langs = Object.keys(seen)
+        return langs.length === 1 ? langs[0] : langs.length ? 'Mixed languages' : 'No language set'
+      }
       this.langPie = function() {
-        var self = this, by = {}, total = 0
-        ;(this.topbooks || []).forEach(function(r) { var k = r.language || 'Unspecified'; by[k] = (by[k] || 0) + r.qty; total += r.qty })
-        var list = Object.keys(by).map(function(k) { return { name: k, qty: by[k] } }).sort(function(a, b) { return b.qty - a.qty })
-        var rows = list.slice(0, 5), rest = list.slice(5).reduce(function(n, r) { return n + r.qty }, 0)
+        var self = this, by = {}, total = 0, byId = {}
+        ;(this.books || []).forEach(function(b) { byId[b.id] = b })
+        ;(this.topbooks || []).forEach(function(r) { var k = self.lineLang(r, byId); by[k] = (by[k] || 0) + r.qty; total += r.qty })
+        var rows = Object.keys(by).map(function(k) { return { name: k, qty: by[k] } }).sort(function(a, b) { return b.qty - a.qty })
         rows.forEach(function(r) {
           if (self.langSlot[r.name] == null) self.langSlot[r.name] = Object.keys(self.langSlot).length
-          r.color = self.langSlot[r.name] < 5 ? 'var(--c-cat-' + self.TEAM_COLORS[self.langSlot[r.name]] + ')' : 'var(--c-cat-' + ['blue', 'brown', 'amber'][self.langSlot[r.name] % 3] + ')'
+          r.grey = self.langSlot[r.name] >= self.TEAM_COLORS.length
+          r.color = 'var(--c-cat-' + (r.grey ? 'gray' : self.TEAM_COLORS[self.langSlot[r.name]]) + ')'
+          r.pct = total ? Math.round(r.qty / total * 1000) / 10 : 0
         })
-        if (rest) rows.push({ name: 'Other', qty: rest, color: 'var(--c-cat-gray)' })
-        var at = 0, gap = rows.length > 1 ? 0.5 : 0, stops = []
-        rows.forEach(function(r) {
-          var share = total ? r.qty / total * 100 : 0, end = at + share
-          r.pct = Math.round(share * 10) / 10
-          stops.push(r.color + ' ' + at + '% ' + Math.max(at, end - gap) + '%', 'var(--c-surface) ' + Math.max(at, end - gap) + '% ' + end + '%')
+        var slices = rows.filter(function(r) { return !r.grey }).map(function(r) { return { qty: r.qty, color: r.color } })
+        var rest = rows.filter(function(r) { return r.grey }).reduce(function(n, r) { return n + r.qty }, 0)
+        if (rest) slices.push({ qty: rest, color: 'var(--c-cat-gray)' })
+        var at = 0, gap = slices.length > 1 ? 0.5 : 0, stops = []
+        slices.forEach(function(sl) {
+          var end = at + (total ? sl.qty / total * 100 : 0), cut = Math.max(at, end - gap)
+          stops.push(sl.color + ' ' + at + '% ' + cut + '%', 'var(--c-surface) ' + cut + '% ' + end + '%')
           at = end
         })
         return { rows: rows, total: total, style: 'background:conic-gradient(' + (stops.join(',') || 'var(--c-border) 0 100%') + ')' }
