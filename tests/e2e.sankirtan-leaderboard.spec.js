@@ -18,6 +18,11 @@ test('books distributed: total card plus each row\'s own titles', async ({ page 
     { distributor_name: 'Amala', occurred_at: day, books: [line(2, 'La Science de la Réalisation', 4, 'French', 'H2')] },
     { distributor_name: 'Luv Das', occurred_at: day, books: [line(1, 'Bhagavad-gita', 3)] },
   ] } }))
+  const ago = n => new Date(Date.now() - n * 864e5).toISOString()
+  await page.route('**/api/sankirtan/sessions?*', route => route.fulfill({ json: { items: [
+    { id: 1, distributor_name: 'Joy', occurred_at: ago(40), total_books: 5, collected_cents: 1000 },
+    { id: 2, distributor_name: 'Amala', occurred_at: ago(20), total_books: 0, collected_cents: 500 },
+  ] } }))
   await page.goto('/app/sankirtan/?tab=leaderboard')
 
   const card = page.locator('.card').filter({ has: page.locator('h3', { hasText: 'Books distributed' }) })
@@ -64,6 +69,8 @@ test('books distributed: total card plus each row\'s own titles', async ({ page 
   await expect(teams.locator('tr', { hasText: 'Bhakti Academy' })).toContainText('$2,681.11')
   await expect(teams.locator('tr', { hasText: 'Bhakti Academy' })).toContainText('50%')
   await expect(teams.locator('tr', { hasText: 'Remy&Fern' })).toContainText('$500.00')
+  // A group shows when it last went out and last gave a book; long without books is flagged.
+  await expect(teams.locator('tr', { hasText: 'Bhakti Academy' }).locator('.quiet')).toHaveText(/Last session (19|20|21) days ago · last books (39|40|41) days ago/)
   await expect(teams.locator('tbody tr')).toHaveCount(3)   // lone distributors are listed too
   await expect(teams.locator('tfoot')).toContainText('14')
   await expect(teams.locator('tfoot')).toContainText('$3,181.11')
@@ -74,4 +81,32 @@ test('books distributed: total card plus each row\'s own titles', async ({ page 
   await expect(teams.locator('tfoot')).toContainText('this month')
   await teams.getByLabel('Period').selectOption(String(year))
   await expect(teams.locator('tfoot .dim').first()).toBeVisible()
+
+  // A single month can be picked too; the "this month" lines go away.
+  const mm = String(new Date().getMonth() + 1).padStart(2, '0')
+  await teams.getByLabel('Period').selectOption(`${year}-${mm}`)
+  await expect(teams.locator('tfoot .dim').first()).toBeHidden()
+
+  // Month by month: each group has its own column, lone distributors share one, plus the total.
+  const months = page.locator('.card').filter({ has: page.locator('h3', { hasText: 'Month by month' }) })
+  await expect(months.locator('thead th')).toHaveText(['Month', 'Bhakti Academy', 'Remy&Fern', 'Individuals', 'Total'])
+  await expect(months.locator('tbody tr')).toHaveCount(new Date().getMonth() + 1)
+  const first = months.locator('tbody tr').first()
+  await expect(first.locator('td').nth(1)).toContainText('9 books')
+  await expect(first.locator('td').nth(1)).toContainText('$2,681.11 · BBT 50%')
+  await expect(first.locator('td').nth(2)).toContainText('2 books')
+  await expect(first.locator('td').nth(4)).toContainText('14 books')
+  await expect(first.locator('td').nth(4)).toContainText('$3,181.11')
+
+  // The chart draws the same months, January first, and switches measure.
+  const chart = months.locator('.month-chart')
+  await expect(chart.locator('.mc-key')).toHaveText(['Bhakti Academy', 'Remy&Fern', 'Individuals'])
+  await expect(chart.locator('.mc-col')).toHaveCount(new Date().getMonth() + 1)
+  await expect(chart.locator('.mc-col').first()).toHaveAttribute('title', /Bhakti Academy: 9 books · Remy&Fern: 2 books · Individuals: 3 books · Total: 14 books/)
+  await expect(chart.locator('.mc-ticks span').first()).toHaveText('20')
+  await chart.getByRole('tab', { name: 'BBT %' }).click()
+  await expect(chart.locator('.mc-col').first()).toHaveAttribute('title', /Bhakti Academy: 50% .* Total: 42%/)
+  await chart.getByRole('tab', { name: 'Collected' }).click()
+  await expect(chart.getByRole('tab', { name: 'Collected' })).toHaveClass(/pill-tab-active/)
+  await expect(chart.locator('.mc-col').first()).toHaveAttribute('title', /Total: \$3,181\.11/)
 })

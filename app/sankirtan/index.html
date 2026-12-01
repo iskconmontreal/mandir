@@ -69,6 +69,10 @@ preloads:
   :teamperiod="teamPeriod"
   :teamyears="teamYears"
   :onteamperiod="e => loadGroupStats(e.detail)"
+  :months="monthStats"
+  :activity="teamActivity"
+  :monthyear="monthYear"
+  :onmonthyear="e => loadMonthStats(e.detail)"
   :cantop="can('sankirtan:manage')"
   :topbooks="topBooks"
   :topperiod="topPeriod"
@@ -159,9 +163,16 @@ preloads:
     }
   }
 
+  // Bounds of calendar month m (1–12) of year y; `to` is the 1st of the next month.
+  const monthBounds = (y, m) => {
+    const key = (yy, mm) => `${yy}-${String(mm).padStart(2, '0')}-01`
+    return { from: key(y, m), to: m === 12 ? key(y + 1, 1) : key(y, m + 1) }
+  }
+
   // Book lines only come with the sessions backup export (one bulk call, sankirtan:manage).
   // Fetched once per page load and filtered per leaderboard period here.
   let lineSessions = null
+  let teamMembers = null   // lowercased distributor name → its group, from the all-time leaderboard
   const periodBounds = (period, offset) => {
     if (period === 'all') return {}
     if (period === 'year') return { from: `${new Date().getFullYear()}-01-01` }
@@ -182,6 +193,35 @@ preloads:
       }
     }
     return [...by.values()].filter(r => r.qty > 0)
+  }
+
+  // One row per month, newest first: each group in its own column, lone distributors
+  // folded under the '' team, plus the month total. `foot` is the same for the whole year.
+  const monthTable = (months) => {
+    const zero = () => ({ books: 0, cents: 0, cost_cents: 0, sessions: 0 })
+    const add = (t, r) => { t.books += r.books || 0; t.cents += r.collected_cents || 0; t.cost_cents += r.cost_cents || 0; t.sessions += r.session_count || 0 }
+    const yearBy = new Map(), yearTotal = zero()
+    const rows = months.map(m => {
+      const by = new Map(), total = zero()
+      for (const r of m.results) {
+        const name = r.is_group ? r.distributor_name : ''
+        for (const map of [by, yearBy]) {
+          if (!map.has(name)) map.set(name, zero())
+          add(map.get(name), r)
+        }
+        add(total, r)
+        add(yearTotal, r)
+      }
+      return { key: m.key, by, total }
+    })
+    const teams = [...yearBy.keys()].filter(Boolean).sort((a, b) => yearBy.get(b).books - yearBy.get(a).books)
+    if (yearBy.has('')) teams.push('')
+    const cells = by => teams.map(name => ({ name, ...(by.get(name) || zero()) }))
+    return {
+      teams,
+      rows: rows.map(r => ({ key: r.key, cells: cells(r.by), total: r.total })).reverse(),
+      foot: { cells: cells(yearBy), total: yearTotal },
+    }
   }
 
   // Titles ranked by copies distributed, every distributor and language together.
@@ -237,6 +277,9 @@ preloads:
     teamPeriod: 'all',       // Teams table: 'all' or a year ('2026')
     teamYears: [String(new Date().getFullYear())],  // this year plus every year that has sessions
     teamLoaded: false,
+    teamActivity: [],        // per group: [{ name, first, last, last_books }] session dates (YYYY-MM-DD)
+    monthYear: String(new Date().getFullYear()),
+    monthStats: { teams: [], rows: [], foot: { cells: [], total: { books: 0, cents: 0, cost_cents: 0 } } },   // Metrics tab: one row per month of monthYear
     lbBooksLoading: false,
     lbBooksErr: null,
     orders: [],
@@ -315,7 +358,7 @@ preloads:
       history.pushState(null, '', url)
       if (tab === 'sessions' && !s.sessionsLoaded) s.loadSessions()
       if (tab === 'leaderboard' && !s.lbLoaded && s.lbShown) s.loadLeaderboard()
-      if (tab === 'metrics') s.loadTopBooks()
+      if (tab === 'metrics') { s.loadTopBooks(); s.loadMonthStats() }
       if (tab === 'events' && !s.eventsLoaded) s.loadEvents()
       if (tab === 'newsletter' && !s.newslettersLoaded) s.loadNewsletters()
     },
@@ -432,6 +475,7 @@ preloads:
         s.sessions = res.items || res || []
         s.teamYears = [...new Set([...s.teamYears, ...s.sessions.map(x => (x.occurred_at || '').slice(0, 4)).filter(Boolean)])].sort()
         s.sessionsLoaded = true
+        s.refreshTeamActivity()
         requestAnimationFrame(() => window.scrollTo(0, y))
       } catch (e) {
         s.sessionsErr = e.message || 'Failed to load sessions'
@@ -465,10 +509,19 @@ preloads:
         // Past years go by range; `to` is Jan 1 of the next year (see monthRange).
         const main = p === 'all' ? api.getSankirtanLeaderboard('all')
           : p === thisYear ? api.getSankirtanLeaderboard('year')
+          : p.length === 7 ? api.get(`/api/sankirtan/leaderboard?${new URLSearchParams(monthBounds(+p.slice(0, 4), +p.slice(5)))}`)
           : api.get(`/api/sankirtan/leaderboard?${new URLSearchParams({ from: `${p}-01-01`, to: `${+p + 1}-01-01` })}`)
         const [all, month] = await Promise.all([main, p === 'all' || p === thisYear ? api.getSankirtanLeaderboard('month') : null])
         if (p !== s.teamPeriod) return     // a newer pick answered first
         s.teamLoaded = true
+        if (p === 'all') {
+          teamMembers = new Map()
+          for (const r of all?.results || []) {
+            if (!r.is_group) continue
+            for (const m of [r, ...(r.members || [])]) teamMembers.set((m.distributor_name || '').trim().toLowerCase(), r.distributor_name)
+          }
+          s.refreshTeamActivity()
+        }
         const monthBy = new Map((month?.results || []).map(r => [r.distributor_name, r]))
         s.groupStats = (all?.results || []).map(r => ({
           name: r.distributor_name,
@@ -480,6 +533,36 @@ preloads:
           month_cents: monthBy.get(r.distributor_name)?.collected_cents || 0,
         }))
       } catch { /* the other tiles don't depend on it */ }
+    },
+
+    // First and latest session day of each group, and the latest day it gave out a book.
+    refreshTeamActivity() {
+      if (!teamMembers) return
+      const by = new Map()
+      for (const x of s.sessions) {
+        const g = teamMembers.get((x.distributor_name || '').trim().toLowerCase())
+        const d = (x.occurred_at || '').slice(0, 10)
+        if (!g || !d) continue
+        const a = by.get(g) || { name: g, first: d, last: d, last_books: '' }
+        if (d < a.first) a.first = d
+        if (d > a.last) a.last = d
+        if (x.total_books > 0 && d > a.last_books) a.last_books = d
+        by.set(g, a)
+      }
+      s.teamActivity = [...by.values()]
+    },
+
+    // One leaderboard call per month, so the months add up to the year exactly.
+    async loadMonthStats(year) {
+      if (year) s.monthYear = year
+      const y = +s.monthYear, now = new Date()
+      const last = y === now.getFullYear() ? now.getMonth() + 1 : 12
+      try {
+        const res = await Promise.all(Array.from({ length: last }, (_, i) =>
+          api.get(`/api/sankirtan/leaderboard?${new URLSearchParams(monthBounds(y, i + 1))}`)))
+        if (y !== +s.monthYear) return     // a newer pick answered first
+        s.monthStats = monthTable(res.map((r, i) => ({ key: monthBounds(y, i + 1).from.slice(0, 7), results: r?.results || [] })))
+      } catch { /* the Teams table still shows the totals */ }
     },
 
     async loadTopBooks(period) {
@@ -543,7 +626,7 @@ preloads:
     s.activeTab = urlTab()
     if (s.activeTab === 'sessions' && !s.sessionsLoaded) s.loadSessions()
     if (s.activeTab === 'leaderboard' && !s.lbLoaded && s.lbShown) s.loadLeaderboard()
-    if (s.activeTab === 'metrics') s.loadTopBooks()
+    if (s.activeTab === 'metrics') { s.loadTopBooks(); s.loadMonthStats() }
     if (s.activeTab === 'events' && !s.eventsLoaded) s.loadEvents()
     if (s.activeTab === 'newsletter' && !s.newslettersLoaded) s.loadNewsletters()
   })
@@ -557,7 +640,7 @@ preloads:
     s.loadDonations()        // the tab shows how many wait for a check or for the temple
   }
   if (s.activeTab === 'leaderboard' && s.lbShown) s.loadLeaderboard()
-  if (s.activeTab === 'metrics') s.loadTopBooks()
+  if (s.activeTab === 'metrics') { s.loadTopBooks(); s.loadMonthStats() }
   if (s.activeTab === 'events') s.loadEvents()
   if (s.activeTab === 'newsletter') s.loadNewsletters()
 </script>

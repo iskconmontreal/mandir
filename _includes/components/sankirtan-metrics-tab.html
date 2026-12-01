@@ -1,5 +1,5 @@
 <define-element>
-  <sankirtan-metrics-tab active:boolean="false" books:array groups:array showteams:boolean="false" cantop:boolean="false" topbooks:array teamperiod:string="" teamyears:array topperiod:string="all" toploading:boolean="false" toperror:string="" loading:boolean="false" error:string="">
+  <sankirtan-metrics-tab active:boolean="false" books:array groups:array showteams:boolean="false" cantop:boolean="false" topbooks:array teamperiod:string="" teamyears:array months:object activity:array monthyear:string="" topperiod:string="all" toploading:boolean="false" toperror:string="" loading:boolean="false" error:string="">
     <style>
       :host { display: contents; }
       .lang-row {
@@ -24,6 +24,28 @@
       .lang-stats { font-size: var(--f-sm); text-align: right; white-space: nowrap; }
       .lang-pct { font-weight: var(--f-wt-b); }
       .metric-card { padding: var(--s-md) var(--s-lg); }
+      .quiet { color: var(--c-warn-text); }
+      .month-chart { padding: var(--s-md) var(--s-lg); border-bottom: 1px solid var(--c-border); }
+      .mc-legend { display: flex; flex-wrap: wrap; gap: var(--s-xs) var(--s-md); font-size: var(--f-sm); }
+      .mc-key { display: inline-flex; align-items: center; gap: var(--s-xs); }
+      .mc-swatch { width: 0.75rem; height: 0.75rem; border-radius: calc(var(--s-xs) / 2); }
+      .mc-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-xs) var(--s-sm); }
+      .mc-ticks { display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-size: var(--f-xs); color: var(--c-text-dim); line-height: 1; }
+      .mc-ticks span:first-child { margin-top: -0.4em; }
+      .mc-ticks span:last-child { margin-bottom: -0.4em; }
+      .mc-plot {
+        display: flex; height: 11rem;
+        border-bottom: 1px solid var(--c-border);
+        background: linear-gradient(var(--c-border), var(--c-border)) 0 0 / 100% 1px no-repeat,
+                    linear-gradient(var(--c-border), var(--c-border)) 0 50% / 100% 1px no-repeat;
+      }
+      .mc-col { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
+      .mc-col:hover { background: var(--c-neutral-hover); }
+      .mc-stack { display: flex; flex-direction: column-reverse; gap: 2px; width: 60%; max-width: 1.5rem; border-radius: 4px 4px 0 0; overflow: hidden; }
+      .mc-stack.mc-grouped { flex-direction: row; align-items: flex-end; width: 80%; max-width: 3rem; border-radius: 0; }
+      .mc-grouped .mc-seg { border-radius: 4px 4px 0 0; }
+      .mc-x { display: flex; font-size: var(--f-xs); color: var(--c-text-dim); }
+      .mc-x span { flex: 1 1 0; min-width: 0; text-align: center; overflow: hidden; }
       @media (max-width: 48rem) {
         .metric-card { padding: var(--s-md); }
         .lang-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-xs) var(--s-md); }
@@ -32,6 +54,11 @@
         .lang-stats { display: flex; flex-direction: column; align-items: flex-end; }
         .lang-stats .dim { font-size: var(--f-xs); }
         .lang-sep { display: none; }
+        .month-chart { padding: var(--s-md); }
+        .month-chart .pill-tabs { margin-left: 0 !important; width: 100%; }
+        .month-chart .pill-tab { flex: 1 1 0; }
+        .mc-plot { height: 9rem; }
+        .month-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .metric-head .pill-tabs { margin-left: 0 !important; margin-bottom: 0; width: 100%; }
         .metric-head .pill-tab { flex: 1 1 0; }
         .metric-filters select { flex: 1 1 0; min-width: 0; }
@@ -48,10 +75,13 @@
             <h3 style="margin:0; font-size:var(--f-lg)">Teams</h3>
             <select aria-label="Period" style="width:auto; font-size:var(--f-sm)" :onchange="e => emit('teamperiod', e.target.value)">
               <option value="all" :selected="teamperiod === 'all'">All time</option>
-              <option :each="y in (teamyears || [])" :value="y" :text="y" :selected="y === teamperiod"></option>
+              <optgroup :each="y in yearsDesc()" :label="y">
+                <option :value="y" :text="'All of ' + y" :selected="y === teamperiod"></option>
+                <option :each="m in monthsOf(y)" :value="m" :text="monthName(m)" :selected="m === teamperiod"></option>
+              </optgroup>
             </select>
           </div>
-          <div :hidden="(groups || []).length" class="dim" style="padding:var(--s-lg); text-align:center" :text="'No sessions recorded' + (teamperiod === 'all' ? ' yet.' : ' in ' + teamperiod + '.')"></div>
+          <div :hidden="(groups || []).length" class="dim" style="padding:var(--s-lg); text-align:center" :text="'No sessions recorded' + (teamperiod === 'all' ? ' yet.' : ' in ' + periodLabel(teamperiod) + '.')"></div>
           <table class="table-cards" :hidden="!(groups || []).length">
             <thead>
               <tr>
@@ -63,7 +93,10 @@
             </thead>
             <tbody>
               <tr :each="g in groups">
-                <td style="font-weight:var(--f-wt-b)" :text="g.name"></td>
+                <td>
+                  <div style="font-weight:var(--f-wt-b)" :text="g.name"></div>
+                  <div class="dim" style="font-size:var(--f-sm)" :class="{quiet: actQuiet(g.name)}" :hidden="!actText(g.name)" :text="actText(g.name)"></div>
+                </td>
                 <td style="text-align:right" data-label="Books">
                   <div :text="g.books.toLocaleString()"></div>
                   <div class="dim" style="font-size:var(--f-sm)" :hidden="!showMonth()" :text="g.month_books ? g.month_books.toLocaleString() + ' this month' : 'none this month'"></div>
@@ -92,6 +125,77 @@
                 <td style="text-align:right" data-label="BBT %">
                   <div :class="pct(t.cost_cents, t.cents) != null && pct(t.cost_cents, t.cents) <= 50 ? 'stat-ok' : ''" :text="fmtPct(pct(t.cost_cents, t.cents))"></div>
                   <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :hidden="!showMonth()" :text="pct(t.month_cost_cents, t.month_cents) == null ? 'none this month' : fmtPct(pct(t.month_cost_cents, t.month_cents)) + ' this month'"></div>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <!-- Month by month: each group in its own column, lone distributors together, and the total -->
+        <div :if="showteams" class="card table-wrap" style="margin-bottom:var(--s-md)">
+          <div class="card-header" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--s-sm) var(--s-md)">
+            <h3 style="margin:0; font-size:var(--f-lg)">Month by month</h3>
+            <select aria-label="Year" style="width:auto; font-size:var(--f-sm)" :onchange="e => emit('monthyear', e.target.value)">
+              <option :each="y in yearsDesc()" :value="y" :text="y" :selected="y === monthyear"></option>
+            </select>
+          </div>
+          <div :hidden="months.foot.total.books + months.foot.total.cents > 0" class="dim" style="padding:var(--s-lg); text-align:center" :text="'No sessions recorded in ' + monthyear + '.'"></div>
+          <div class="month-chart" :hidden="!(months.foot.total.books + months.foot.total.cents)">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-sm) var(--s-md); margin-bottom:var(--s-md)">
+              <div class="mc-legend">
+                <span :each="l in chartLegend()" class="mc-key"><span class="mc-swatch" :style="'background:' + l.color"></span><span :text="l.name || 'Individuals'"></span></span>
+              </div>
+              <div class="pill-tabs" style="margin-left:auto; margin-bottom:0" role="tablist" aria-label="Chart measure">
+                <button type="button" class="pill-tab" role="tab" :class="{'pill-tab-active': chartMetric === 'books'}" :onclick="chartMetric = 'books'">Books</button>
+                <button type="button" class="pill-tab" role="tab" :class="{'pill-tab-active': chartMetric === 'cents'}" :onclick="chartMetric = 'cents'">Collected</button>
+                <button type="button" class="pill-tab" role="tab" :class="{'pill-tab-active': chartMetric === 'bbt'}" :onclick="chartMetric = 'bbt'">BBT %</button>
+              </div>
+            </div>
+            <div class="mc-body" :scope="{ch: chart()}" role="img" :aria-label="({books: 'Books', cents: 'Dollars collected', bbt: 'BBT percent'})[chartMetric] + ' per month by team, ' + monthyear + '. The table below has the same numbers.'">
+              <div class="mc-ticks"><span :each="t in ch.ticks" :text="t"></span></div>
+              <div class="mc-plot">
+                <div :each="c in ch.cols" class="mc-col" :title="c.tip">
+                  <div class="mc-stack" :class="{'mc-grouped': ch.grouped}" :style="c.style">
+                    <div :each="g in c.segs" class="mc-seg" :hidden="!g.v && !ch.grouped" :style="g.style"></div>
+                  </div>
+                </div>
+              </div>
+              <span></span>
+              <div class="mc-x"><span :each="c in ch.cols"><span class="m-hide" :text="c.label"></span><span class="m-only" :text="c.initial"></span></span></div>
+            </div>
+            <div class="dim" style="font-size:var(--f-sm); margin-top:var(--s-sm)" :hidden="chartMetric !== 'bbt'">BBT % = what the books cost the temple ÷ what was collected. Lower means more stays with the temple.</div>
+          </div>
+          <table class="table-cards month-table" :hidden="!(months.foot.total.books + months.foot.total.cents)">
+            <thead>
+              <tr>
+                <th>Month</th>
+                <th :each="t in months.teams" style="text-align:right" :text="t || 'Individuals'"></th>
+                <th style="text-align:right">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :each="m in months.rows">
+                <td style="font-weight:var(--f-wt-b)" :text="monthName(m.key)"></td>
+                <td :each="c in m.cells" style="text-align:right" :data-label="c.name || 'Individuals'">
+                  <div :class="c.books ? '' : cellQuiet(c, m.key) ? 'quiet' : 'dim'" :text="cellText(c, m.key)"></div>
+                  <div class="dim" style="font-size:var(--f-sm)" :hidden="!c.cents" :text="'$' + fmtAmt(c.cents) + ' · BBT ' + fmtPct(pct(c.cost_cents, c.cents))"></div>
+                </td>
+                <td style="text-align:right; font-weight:var(--f-wt-b)" data-label="Total">
+                  <div :class="m.total.books ? '' : 'dim'" :text="m.total.books || m.total.cents ? m.total.books.toLocaleString() + (m.total.books === 1 ? ' book' : ' books') : '—'"></div>
+                  <div class="stat-ok" style="font-size:var(--f-sm); font-weight:normal" :hidden="!m.total.cents" :text="'$' + fmtAmt(m.total.cents) + ' · BBT ' + fmtPct(pct(m.total.cost_cents, m.total.cents))"></div>
+                </td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr style="font-weight:var(--f-wt-b)">
+                <td :text="'Total ' + monthyear"></td>
+                <td :each="c in months.foot.cells" style="text-align:right" :data-label="c.name || 'Individuals'">
+                  <div :text="c.books.toLocaleString() + (c.books === 1 ? ' book' : ' books')"></div>
+                  <div class="dim" style="font-size:var(--f-sm); font-weight:normal" :hidden="!c.cents" :text="'$' + fmtAmt(c.cents) + ' · BBT ' + fmtPct(pct(c.cost_cents, c.cents))"></div>
+                </td>
+                <td style="text-align:right" data-label="Total">
+                  <div :text="months.foot.total.books.toLocaleString() + (months.foot.total.books === 1 ? ' book' : ' books')"></div>
+                  <div class="stat-ok" style="font-size:var(--f-sm); font-weight:normal" :text="'$' + fmtAmt(months.foot.total.cents) + ' · BBT ' + fmtPct(pct(months.foot.total.cost_cents, months.foot.total.cents))"></div>
                 </td>
               </tr>
             </tfoot>
@@ -200,6 +304,15 @@
       this.pct = function(cost, collected) { return collected > 0 ? cost / collected * 100 : null }
       this.fmtPct = function(p) { return p == null ? '—' : Math.round(p) + '%' }
       this.thisYear = String(new Date().getFullYear())
+      this.yearsDesc = function() { return (this.teamyears || []).slice().sort().reverse() }
+      // 'YYYY-MM' keys of a year, newest first; this year stops at the current month.
+      this.monthsOf = function(y) {
+        var n = y === this.thisYear ? new Date().getMonth() + 1 : 12, out = []
+        for (var m = n; m >= 1; m--) out.push(y + '-' + (m < 10 ? '0' : '') + m)
+        return out
+      }
+      this.monthName = function(key) { return new Date(+key.slice(0, 4), +key.slice(5) - 1, 1).toLocaleDateString(undefined, { month: 'long' }) }
+      this.periodLabel = function(p) { return p.length === 7 ? this.monthName(p) + ' ' + p.slice(0, 4) : p }
       this.showMonth = function() { return this.teamperiod === 'all' || this.teamperiod === this.thisYear }
       this.teamTotal = function() {
         var t = { books: 0, cents: 0, cost_cents: 0, month_books: 0, month_cents: 0, month_cost_cents: 0 }
@@ -208,6 +321,71 @@
           t.month_books += g.month_books; t.month_cents += g.month_cents; t.month_cost_cents += g.month_cost_cents
         })
         return t
+      }
+      // Group activity: when it last went out, and when it last gave out a book.
+      this.QUIET_DAYS = 30
+      this.act = function(name) { return (this.activity || []).find(function(a) { return a.name === name }) }
+      this.daysSince = function(d) { return Math.floor((Date.now() - new Date(d + 'T00:00:00').getTime()) / 864e5) }
+      this.ago = function(d) { var n = this.daysSince(d); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago' }
+      this.actText = function(name) {
+        var a = this.act(name)
+        if (!a) return ''
+        return 'Last session ' + this.ago(a.last) + (!a.last_books ? ' · no books yet' : a.last_books === a.last ? '' : ' · last books ' + this.ago(a.last_books))
+      }
+      this.actQuiet = function(name) {
+        var a = this.act(name)
+        return !!a && (!a.last_books || this.daysSince(a.last_books) > this.QUIET_DAYS)
+      }
+      // An empty month cell: sessions without books, a group that stayed home, or simply nothing.
+      this.thisMonth = new Date().toISOString().slice(0, 7)
+      this.cellText = function(c, key) {
+        if (c.books) return c.books.toLocaleString() + (c.books === 1 ? ' book' : ' books')
+        if (c.sessions) return 'No books'
+        var a = c.name && this.act(c.name)
+        if (!a || a.first.slice(0, 7) > key) return '—'
+        return key === this.thisMonth ? 'Nothing yet' : 'No activity'
+      }
+      this.cellQuiet = function(c, key) { var t = this.cellText(c, key); return t === 'No books' || t === 'No activity' }
+
+      // Chart of the month table, January first. Books and dollars stack per team; BBT % sits side by side.
+      this.chartMetric = 'books'
+      this.TEAM_COLORS = ['indigo', 'saffron', 'teal', 'purple', 'green', 'blue', 'brown', 'amber']
+      this.niceMax = function(v) {
+        if (!(v > 0)) return 1
+        var p = Math.pow(10, Math.floor(Math.log10(v))), steps = [1, 2, 4, 5, 10]
+        for (var i = 0; i < steps.length; i++) if (steps[i] * p >= v) return steps[i] * p
+      }
+      // Colour follows the team, not its rank: slots go by name, lone distributors stay grey.
+      this.chartLegend = function() {
+        var self = this, teams = (this.months || {}).teams || [], named = teams.filter(Boolean).sort()
+        return teams.map(function(n) { return { name: n, color: 'var(--c-cat-' + (n ? self.TEAM_COLORS[named.indexOf(n) % self.TEAM_COLORS.length] : 'gray') + ')' } })
+      }
+      this.chart = function() {
+        var self = this, metric = this.chartMetric, grouped = metric === 'bbt', m = this.months || {}
+        var val = function(c) { return metric === 'books' ? c.books : metric === 'cents' ? c.cents : (self.pct(c.cost_cents, c.cents) || 0) }
+        var fmt = function(v) { return metric === 'books' ? v.toLocaleString() + (v === 1 ? ' book' : ' books') : metric === 'cents' ? '$' + (v / 100).toLocaleString(undefined, { minimumFractionDigits: 2 }) : Math.round(v) + '%' }
+        var tick = function(v) { return metric === 'books' ? v.toLocaleString() : metric === 'cents' ? '$' + Math.round(v / 100).toLocaleString() : v + '%' }
+        var color = {}
+        this.chartLegend().forEach(function(l) { color[l.name] = l.color })
+        var rows = (m.rows || []).slice().reverse(), top = 0
+        rows.forEach(function(r) { top = Math.max(top, grouped ? Math.max.apply(null, r.cells.map(val).concat(0)) : val(r.total)) })
+        var max = this.niceMax(top)
+        var cols = rows.map(function(r) {
+          var month = new Date(+r.key.slice(0, 4), +r.key.slice(5) - 1, 1)
+          var parts = r.cells.filter(function(c) { return c.books || c.cents }).map(function(c) { return (c.name || 'Individuals') + ': ' + (grouped && !c.cents ? '—' : fmt(val(c))) })
+          return {
+            label: month.toLocaleDateString(undefined, { month: 'short' }),
+            initial: month.toLocaleDateString(undefined, { month: 'narrow' }),
+            tip: month.toLocaleDateString(undefined, { month: 'long' }) + ' — ' + (parts.length ? parts.concat('Total: ' + (grouped && !r.total.cents ? '—' : fmt(val(r.total)))).join(' · ') : 'nothing recorded'),
+            style: 'height:' + (grouped ? 100 : val(r.total) / max * 100) + '%',
+            segs: r.cells.map(function(c) {
+              var v = val(c)
+              return { v: v, style: 'background:' + color[c.name] + ';' + (grouped ? 'flex:1 0 0;height:' + v / max * 100 + '%' : 'flex:' + v + ' 0 0') }
+            }),
+          }
+        })
+        return {
+          grouped: grouped, cols: cols, ticks: [tick(max), tick(max / 2), tick(0)] }
       }
       this.SECTIONS = [
         { title: 'Inventory by language', field: 'language', nameWidth: '8rem' },
