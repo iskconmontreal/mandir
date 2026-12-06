@@ -9,8 +9,6 @@ preloads:
     <div style="display:flex; flex-wrap:wrap; gap:var(--s-sm)">
       <a :if="full && can('sankirtan:manage')" href="https://iskconmontrealsankirtan.com/admin/books"
          target="_blank" rel="noopener" class="btn btn-outline btn-sm">Digital books ledger ↗</a>
-      <a :if="full" href="/assets/bbt-price-list.pdf" target="_blank" rel="noopener"
-         class="btn btn-outline btn-sm" title="BBT Los Angeles — inventory as of Aug 16, 2026">BBT price list ↗</a>
     </div>
   </div>
   <sankirtan-stats :if="full" :sessions="sessions" :aliases="placeAliases" :loading="!sessionsLoaded && !sessionsErr"
@@ -27,12 +25,27 @@ preloads:
   :websiteids="websiteIds"
   :websiteloaded="websiteLoaded"
   :orderbookids="draftBookIds"
+  :bbttitles="bbtTitles"
   :loading="loading"
   :error="loadErr"
   :canmanage="can('sankirtan:manage')"
   :onreload="loadBooks"
   :onordertoggle="e => toggleOrder(e.detail)">
 </sankirtan-catalog-tab>
+
+<sankirtan-bbt-tab
+  :active="activeTab === 'bbt'"
+  :titles="bbtTitles"
+  :books="books"
+  :listdate="bbtListDate"
+  :rate="bbtRate"
+  :ratedate="bbtRateDate"
+  :ratestale="bbtRateStale"
+  :loading="bbtLoading"
+  :error="bbtErr"
+  :canmanage="can('sankirtan:manage')"
+  :onreload="() => { loadBBT(); loadBooks() }">
+</sankirtan-bbt-tab>
 
 <sankirtan-sessions-tab
   :active="activeTab === 'sessions'"
@@ -120,13 +133,15 @@ preloads:
   :active="activeTab === 'order'"
   :books="books"
   :orders="orders"
-  :onreload="loadOrders">
+  :bbtrate="bbtRate"
+  :onreload="() => { loadOrders(); loadBooks() }">
 </sankirtan-order-tab>
 
 <script src="../../lib/define-element.js" defer></script>
 {% include components/sankirtan-tab-bar.html %}
 {% include components/sankirtan-stats.html %}
 {% include components/sankirtan-catalog-tab.html %}
+{% include components/sankirtan-bbt-tab.html %}
 {% include components/sankirtan-sessions-tab.html %}
 {% include components/sankirtan-leaderboard-tab.html %}
 {% include components/sankirtan-metrics-tab.html %}
@@ -247,7 +262,7 @@ preloads:
     return [...by.values()].sort((a, b) => b.qty - a.qty || a.title.localeCompare(b.title))
   }
 
-  const VALID_TABS = full ? ['catalog', 'sessions', 'leaderboard', 'metrics', 'events', 'newsletter', 'donations', 'order'] : ['newsletter']
+  const VALID_TABS = full ? ['catalog', 'bbt', 'sessions', 'leaderboard', 'metrics', 'events', 'newsletter', 'donations', 'order'] : ['newsletter']
   const urlTab = () => {
     const t = new URLSearchParams(location.search).get('tab')
     return VALID_TABS.includes(t) ? t : VALID_TABS[0]
@@ -289,6 +304,13 @@ preloads:
     monthStats: { teams: [], rows: [], foot: { cells: [], total: { books: 0, cents: 0, cost_cents: 0 } } },   // Metrics tab: one row per month of monthYear
     lbBooksLoading: false,
     lbBooksErr: null,
+    bbtTitles: [],           // current BBT price list rows (USD, with CAD at today's rate)
+    bbtListDate: '',
+    bbtRate: 0,
+    bbtRateDate: '',
+    bbtRateStale: false,
+    bbtLoading: false,
+    bbtErr: null,
     orders: [],
     draftBookIds: [],
     placeAliases: {},        // typed location → canonical place, shared via org settings
@@ -321,6 +343,24 @@ preloads:
         s.donationsErr = e.message || 'Failed to load donations'
       } finally {
         s.donationsLoading = false
+      }
+    },
+
+    async loadBBT() {
+      s.bbtLoading = true
+      s.bbtErr = null
+      try {
+        if (!api.getBBTTitles) throw new Error('A newer version of Mandir is available — please hard-refresh the page')
+        const res = await api.getBBTTitles()
+        s.bbtTitles = res.titles || []
+        s.bbtListDate = res.list?.list_date || ''
+        s.bbtRate = res.rate?.rate || 0
+        s.bbtRateDate = res.rate?.rate_date || ''
+        s.bbtRateStale = !!res.rate?.stale
+      } catch (e) {
+        s.bbtErr = e.message || 'Failed to load the BBT price list'
+      } finally {
+        s.bbtLoading = false
       }
     },
 
@@ -645,6 +685,7 @@ preloads:
   if (full) {
     s.loadBooks()
     s.loadOrders()
+    s.loadBBT()              // the book form and the order costs read it too
     s.loadSessions()         // header totals need every session, whatever tab opens first
     s.loadGroupStats()
     s.loadOrgSettings()

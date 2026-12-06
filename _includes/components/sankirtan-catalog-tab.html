@@ -1,5 +1,5 @@
 <define-element>
-  <sankirtan-catalog-tab active:boolean="false" books:array websiteids:array websiteloaded:boolean="false" orderbookids:array loading:boolean="false" error:string="" canmanage:boolean="false">
+  <sankirtan-catalog-tab active:boolean="false" books:array websiteids:array websiteloaded:boolean="false" orderbookids:array bbttitles:array loading:boolean="false" error:string="" canmanage:boolean="false">
     <style>
       :host { display: contents; }
       .book-list { display: flex; flex-direction: column; gap: var(--s-md); }
@@ -442,6 +442,18 @@
                 </div>
               </div>
 
+              <!-- Link to the BBT price list: gives the temple price and the box size -->
+              <div :hidden="form.is_stack" class="field">
+                <label for="bk-bbt">BBT code</label>
+                <input id="bk-bbt" type="text" list="bk-bbt-list" autocapitalize="characters" autocomplete="off"
+                  placeholder="e.g. BGS — type a code or a title"
+                  :value="form.bbt_code" :oninput="e => form.bbt_code = e.target.value.trim().toUpperCase()">
+                <datalist id="bk-bbt-list">
+                  <option :each="t in bbtOptions()" :value="t.code" :text="t.title"></option>
+                </datalist>
+                <div class="dim" style="font-size:var(--f-sm); margin-top:var(--s-xs)" :text="bbtLine()"></div>
+              </div>
+
               <div :hidden="form.is_stack" class="form-row">
                 <div class="field">
                   <label style="display:flex; align-items:center; gap:var(--s-md); cursor:pointer">
@@ -522,7 +534,7 @@
       this.showModal = false
       this._downOnBackdrop = false
       this.modalBook = null
-      this.form = { title:'', author:'', language:'', cover:'Soft', points_per_unit:0, cost_cents:0, retail_price_cents:0, exclude_from_bbt:false, low_stock_threshold:5, pages:null, stock:0, note:'', description:'', description_fr:'', active:true, is_stack:false, items:[] }
+      this.form = { bbt_code:'', title:'', author:'', language:'', cover:'Soft', points_per_unit:0, cost_cents:0, retail_price_cents:0, exclude_from_bbt:false, low_stock_threshold:5, pages:null, stock:0, note:'', description:'', description_fr:'', active:true, is_stack:false, items:[] }
       // Cover image (edit modal only). Presence is detected with a detached Image
       // probe, never the template img's own events — stale onerror/onload from a
       // torn-down modal subtree can corrupt the flag after close/reopen.
@@ -805,6 +817,19 @@
       this.stackTitles = function(b) {
         return this.stackContents(b).map(function(c) { return c.title }).join(', ')
       }
+      // BBT list snapshot for the modal (props are not in scope inside it, like _catalog).
+      this._bbt = []
+      this.bbtOptions = function() { return this._bbt || [] }
+      this.bbtLine = function() {
+        var code = this.form.bbt_code
+        if (!code) return 'Links this book to its BBT price and box size.'
+        var t = this.bbtOptions().find(function(x) { return x.code === code })
+        if (!t) return 'Not on the current BBT list.'
+        var usd = function(c) { return 'US$' + (c / 100).toFixed(2) }
+        return [t.title,
+          t.temple_usd_cents == null ? '' : 'temple price ' + usd(t.temple_usd_cents) + (t.temple_cad_cents == null ? '' : ' ≈ CA$' + (t.temple_cad_cents / 100).toFixed(2)),
+          t.case_qty == null ? '' : t.case_qty + ' per box'].filter(Boolean).join(' · ')
+      }
       this.openAdd = function() {
         this.form.title = ''
         this.form.author = this.DEFAULT_AUTHOR
@@ -817,6 +842,7 @@
         this.form.exclude_from_bbt = false
         this.form.low_stock_threshold = 5
         this.form.stock = 0
+        this.form.bbt_code = ''
         this.form.note = ''
         this.form.description = ''
         this.form.description_fr = ''
@@ -824,6 +850,7 @@
         this.form.items = []
         this.componentSearch = ''
         this._catalog = (this.books || []).slice()
+        this._bbt = (this.bbttitles || []).slice()
         this.modalBook = null
         this.saveErr = null
         this.saving = false
@@ -846,6 +873,7 @@
         this.form.exclude_from_bbt = !!b.exclude_from_bbt
         this.form.low_stock_threshold = b.low_stock_threshold ?? 5
         this.form.stock = b.stock ?? 0
+        this.form.bbt_code = b.bbt_code || ''
         this.form.note = b.note || ''
         this.form.description = b.description || ''
         this.form.description_fr = b.description_fr || ''
@@ -857,6 +885,7 @@
         this.coverSrc = this.api.sankirtanBookCoverUrl(b.id, Date.now())
         this.probeCover(this.coverSrc)
         this._catalog = (this.books || []).slice()
+        this._bbt = (this.bbttitles || []).slice()
         this.modalBook = b
         this.loadGallery(b.id)
         this.saveErr = null
@@ -918,6 +947,7 @@
           exclude_from_bbt:    !!self.form.exclude_from_bbt,
           low_stock_threshold: self.form.low_stock_threshold ?? 5,
           pages:               self.form.pages || null,
+          bbt_code:            self.form.bbt_code || '',
           note:                self.form.note || '',
           description:         self.form.description || '',
           description_fr:      self.form.description_fr || '',

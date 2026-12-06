@@ -1,0 +1,417 @@
+<define-element>
+  <sankirtan-bbt-tab active:boolean="false" titles:array books:array listdate:string="" rate:number="0" ratedate:string="" ratestale:boolean="false" loading:boolean="false" error:string="" canmanage:boolean="false">
+    <style>
+      :host { display: contents; }
+      .bbt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-xs) var(--s-md); margin-bottom: var(--s-md); }
+      .bbt-head .bbt-actions { margin-left: auto; display: flex; gap: var(--s-sm); }
+      .bbt-code { font-family: var(--f-mono); font-size: var(--f-xs); color: var(--c-text-dim); margin-right: var(--s-sm); }
+      .bbt-table th.n, .bbt-table td.n { text-align: right; font-variant-numeric: tabular-nums; }
+      .bbt-table td { vertical-align: top; }
+      .bbt-sub { display: block; font-size: var(--f-xs); color: var(--c-text-dim); }
+      .bbt-preview { margin-bottom: var(--s-lg); }
+      .bbt-preview details { margin-top: var(--s-sm); }
+      .bbt-preview summary { cursor: pointer; font-weight: var(--f-wt-b); min-height: var(--h-tap, 2rem); }
+      .bbt-preview ul { margin: var(--s-xs) 0 0; padding-left: var(--s-lg); font-size: var(--f-sm); }
+      .bbt-warn { color: var(--c-warn-amber, var(--c-warn)); font-size: var(--f-sm); margin: var(--s-sm) 0 0; }
+      .bbt-foot { display: flex; flex-wrap: wrap; gap: var(--s-sm); margin-top: var(--s-md); }
+      @media (max-width: 48rem) {
+        .bbt-head .bbt-actions { margin-left: 0; width: 100%; }
+        .bbt-actions .btn, .bbt-foot .btn { flex: 1 1 auto; }
+        .bbt-table td.n { text-align: left; }
+        .bbt-title-line { display: flex; align-items: baseline; gap: var(--s-sm); }
+        .bbt-title-line .btn-link { margin-left: auto; }
+      }
+    </style>
+    <template>
+      <section :if="active">
+
+        <div :hidden="!error" class="login-error" :text="error"></div>
+
+        <div class="bbt-head">
+          <strong :text="listdate ? 'BBT Los Angeles — inventory as of ' + fmtDay(listdate) : 'BBT price list'"></strong>
+          <span class="dim" style="font-size:var(--f-sm)"
+            :text="rate ? '1 USD = ' + rate.toFixed(4) + ' CAD · ' + fmtDay(ratedate) + (ratestale ? ' (last known rate)' : '') : 'No exchange rate available — prices shown in USD only'"></span>
+          <span class="bbt-actions" :hidden="!canmanage">
+            <button type="button" class="btn btn-outline btn-sm" :aria-busy="importing ? 'true' : null"
+              :onclick="(host || document).querySelector('#bbt-pdf-input')?.click()">Import PDF</button>
+            <input type="file" id="bbt-pdf-input" accept="application/pdf,.pdf" style="display:none"
+              :onchange="e => { importPDF(e.target.files[0]); e.target.value = '' }">
+            <button type="button" class="btn btn-outline btn-sm" :onclick="openAdd()">Add title</button>
+          </span>
+        </div>
+
+        <!-- Import preview: nothing changes until "Make this the current list" -->
+        <div class="card bbt-preview" :hidden="!pvOpen">
+          <h3 style="margin:0" :text="'New list — inventory as of ' + fmtDay(pvDate)"></h3>
+          <p style="margin:var(--s-xs) 0 0"
+            :text="pvParsed + ' titles read · ' + pvAdded.length + ' new · ' + pvRemoved.length + ' removed · ' + pvChanged.length + ' changed · ' + pvUnchanged + ' unchanged'"></p>
+          <p class="dim" style="font-size:var(--f-sm); margin:var(--s-xs) 0 0">Check the changes below. The current list stays in use until you confirm.</p>
+
+          <p class="bbt-warn" :hidden="!pvStale">The current list was edited after this preview was made. Import the PDF again.</p>
+          <p class="bbt-warn" :hidden="!pvLinked.length"
+            :text="'Catalog books linked to titles that are no longer on the list: ' + pvLinked.map(b => b.title + ' (' + b.bbt_code + ')').join(', ')"></p>
+
+          <details :hidden="!pvUnreadable.length" open>
+            <summary :text="pvUnreadable.length + ' line' + (pvUnreadable.length === 1 ? '' : 's') + ' could not be read and are left out'"></summary>
+            <ul><li :each="u in pvUnreadable" :text="'Page ' + u.page + ': ' + u.text + ' — ' + u.reason"></li></ul>
+          </details>
+          <details :hidden="!pvChanged.length" open>
+            <summary :text="'Changed (' + pvChanged.length + ')'"></summary>
+            <ul><li :each="c in pvChanged" :text="c.code + ' ' + c.title + ' — ' + c.changes.map(x => changeText(x)).join('; ')"></li></ul>
+          </details>
+          <details :hidden="!pvAdded.length">
+            <summary :text="'New titles (' + pvAdded.length + ')'"></summary>
+            <ul><li :each="r in pvAdded" :text="r.code + ' ' + r.title + ' — temple ' + usd(r.temple_usd_cents)"></li></ul>
+          </details>
+          <details :hidden="!pvRemoved.length">
+            <summary :text="'No longer on the list (' + pvRemoved.length + ')'"></summary>
+            <ul><li :each="r in pvRemoved" :text="r.code + ' ' + r.title"></li></ul>
+          </details>
+          <details :hidden="!pvBlanks.length">
+            <summary :text="'Titles with an empty cell (' + pvBlanks.length + ')'"></summary>
+            <ul><li :each="r in pvBlanks" :text="r.code + ' ' + r.title + ' — no ' + r.blanks.map(b => fieldLabel(b)).join(', ')"></li></ul>
+          </details>
+
+          <div class="bbt-foot">
+            <button type="button" class="btn btn-primary btn-sm" :disabled="pvStale" :aria-busy="applying ? 'true' : null"
+              :onclick="applyImport()">Make this the current list</button>
+            <button type="button" class="btn btn-outline btn-sm" :onclick="discardImport()">Discard</button>
+          </div>
+        </div>
+
+        <div :hidden="!(loading && !titles.length)" class="dim" style="padding:var(--s-lg); text-align:center">Loading…</div>
+        <div :hidden="loading || titles.length || error" class="dim" style="padding:var(--s-lg); text-align:center">
+          No BBT price list yet. Import the PDF that BBT sends you.
+        </div>
+
+        <div :hidden="!titles.length">
+          <div class="filter-bar" style="margin-bottom:var(--s-md)">
+            <div class="filter-search-wrap" style="flex:1">
+              <input class="filter-search" type="search" placeholder="Search code or title…" aria-label="Search the BBT list"
+                :value="q" :oninput="e => setQ(e.target.value)">
+            </div>
+            <select aria-label="Availability" :onchange="e => setAvail(e.target.value)" style="width:auto">
+              <option value="" :selected="avail === ''">All availability</option>
+              <option value="MD" :selected="avail === 'MD'">Mass distribution</option>
+              <option value="TS" :selected="avail === 'TS'">Temple services</option>
+            </select>
+            <select aria-label="Catalog" :onchange="e => setInCat(e.target.value)" style="width:auto">
+              <option value="" :selected="inCat === ''">All titles</option>
+              <option value="yes" :selected="inCat === 'yes'">In our catalog</option>
+              <option value="no" :selected="inCat === 'no'">Not in our catalog</option>
+            </select>
+          </div>
+
+          <div class="card">
+            <table class="table-cards bbt-table">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th class="n" style="width:8rem">Temple price</th>
+                  <th class="n" style="width:8rem">Retail</th>
+                  <th class="n" style="width:5.5rem">Per box</th>
+                  <th class="n m-hide" style="width:5rem">Lbs</th>
+                  <th class="m-hide" style="width:3.5rem" :hidden="!canmanage"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr :each="t in shown()">
+                  <td>
+                    <div class="bbt-title-line">
+                      <span><span class="bbt-code" :text="t.code"></span><span :text="t.title"></span></span>
+                      <button :if="canmanage" type="button" class="btn-link m-only" :onclick="openEdit(t)">Edit</button>
+                    </div>
+                    <span class="bbt-sub"
+                      :text="[t.availability === 'TS' ? 'Temple services — limited quantity' : '', inCatalog(t.code) ? 'In our catalog' : ''].filter(Boolean).join(' · ')"></span>
+                  </td>
+                  <td class="n" data-label="Temple price">
+                    <span :text="usd(t.temple_usd_cents)"></span>
+                    <span class="bbt-sub" :text="t.temple_cad_cents == null ? '' : '≈ ' + cad(t.temple_cad_cents)"></span>
+                  </td>
+                  <td class="n" data-label="Retail">
+                    <span :text="usd(t.retail_usd_cents)"></span>
+                    <span class="bbt-sub" :text="t.retail_cad_cents == null ? '' : '≈ ' + cad(t.retail_cad_cents)"></span>
+                  </td>
+                  <td class="n" data-label="Per box" :text="t.case_qty == null ? '—' : t.case_qty + (t.case_unit ? ' ' + t.case_unit : '')"></td>
+                  <td class="n m-hide" :text="t.case_lbs == null ? '—' : t.case_lbs"></td>
+                  <td class="m-hide" :hidden="!canmanage" style="text-align:right">
+                    <button type="button" class="btn-link" :onclick="openEdit(t)">Edit</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p :hidden="shown().length" class="dim" style="text-align:center; margin:var(--s-md) 0 0">No title matches.</p>
+          </div>
+          <p class="dim" style="font-size:var(--f-xs); margin-top:var(--s-sm)"
+            :text="shown().length + ' of ' + titles.length + ' titles. Prices are in US dollars as printed by BBT; Canadian amounts use today’s rate and are only a guide.'"></p>
+        </div>
+
+        <!-- Add / edit one row of the current list -->
+        <div :if="showModal" class="modal-overlay"
+          :onpointerdown="e => { _downOnBackdrop = (e.target === e.currentTarget) }"
+          :onclick="e => { if (_downOnBackdrop && e.target === e.currentTarget) closeModal() }"
+          :onkeydown.esc.document="closeModal()">
+          <div class="modal">
+            <div class="modal-header">
+              <h2 :text="editId ? 'Edit BBT title' : 'Add BBT title'"></h2>
+              <button class="modal-close" type="button" aria-label="Close" :onclick="closeModal" :html="icon('close')"></button>
+            </div>
+            <form class="modal-body" :onsubmit.prevent="saveRow()">
+              <div class="form-row">
+                <div class="field" style="flex:0 0 8rem">
+                  <label for="bbt-code">Code</label>
+                  <input id="bbt-code" type="text" required maxlength="24" autocapitalize="characters" placeholder="BGS"
+                    :value="form.code" :oninput="e => form.code = e.target.value">
+                </div>
+                <div class="field">
+                  <label for="bbt-title">Title</label>
+                  <input id="bbt-title" type="text" required :value="form.title" :oninput="e => form.title = e.target.value">
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="bbt-temple">Temple price (USD)</label>
+                  <input id="bbt-temple" type="text" inputmode="decimal" placeholder="0.00"
+                    :value="form.temple" :oninput="e => form.temple = e.target.value">
+                </div>
+                <div class="field">
+                  <label for="bbt-retail">Retail (USD)</label>
+                  <input id="bbt-retail" type="text" inputmode="decimal" placeholder="0.00"
+                    :value="form.retail" :oninput="e => form.retail = e.target.value">
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="bbt-qty">Books per box</label>
+                  <input id="bbt-qty" type="text" inputmode="numeric" :value="form.qty" :oninput="e => form.qty = e.target.value">
+                </div>
+                <div class="field">
+                  <label for="bbt-lbs">Box weight (lbs)</label>
+                  <input id="bbt-lbs" type="text" inputmode="decimal" :value="form.lbs" :oninput="e => form.lbs = e.target.value">
+                </div>
+                <div class="field">
+                  <label for="bbt-avail">Availability</label>
+                  <select id="bbt-avail" :onchange="e => form.availability = e.target.value">
+                    <option value="MD" :selected="form.availability === 'MD'">Mass distribution</option>
+                    <option value="TS" :selected="form.availability === 'TS'">Temple services</option>
+                  </select>
+                </div>
+              </div>
+              <div :hidden="!saveErr" class="login-error" :text="saveErr"></div>
+              <p class="bbt-warn" :hidden="!delLinked.length"
+                :text="'Linked catalog books: ' + delLinked.map(b => b.title).join(', ') + '. Removing this title unlinks them.'"></p>
+              <div class="bbt-foot">
+                <button type="submit" class="btn btn-primary" :aria-busy="saving ? 'true' : null"
+                  :text="editId ? 'Save changes' : 'Add title'"></button>
+                <span :hidden="!editId || delAsk" style="margin-left:auto">
+                  <button type="button" class="btn btn-outline" style="color:var(--c-err)" :onclick="askDelete()">Remove from list</button>
+                </span>
+                <span :hidden="!delAsk" style="margin-left:auto; display:inline-flex; align-items:center; gap:var(--s-sm)">
+                  <span class="dim" style="font-size:var(--f-sm)" :text="delLinked.length ? 'Remove and unlink?' : 'Remove this title?'"></span>
+                  <button type="button" class="btn btn-danger" :aria-busy="deleting ? 'true' : null" :onclick="deleteRow()">Yes</button>
+                  <button type="button" class="btn-link" :onclick="cancelDelete()">No</button>
+                </span>
+              </div>
+            </form>
+          </div>
+        </div>
+
+      </section>
+    </template>
+    <script>
+      this.NEWER = 'A newer version of Mandir is available — please hard-refresh the page'
+      this.usd = function(c) { return c == null ? '—' : 'US$' + (c / 100).toFixed(2) }
+      this.cad = function(c) { return c == null ? '—' : 'CA$' + (c / 100).toFixed(2) }
+      this.fmtDay = function(d) {
+        if (!d) return ''
+        var p = String(d).slice(0, 10).split('-')
+        return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+      }
+      this.FIELDS = { availability: 'availability', title: 'title', retail_usd_cents: 'retail price', temple_usd_cents: 'temple price', case_qty: 'books per box', case_unit: 'box unit', case_lbs: 'box weight' }
+      this.fieldLabel = function(f) { return this.FIELDS[f] || f }
+      this.changeText = function(x) {
+        var money = x.field === 'retail_usd_cents' || x.field === 'temple_usd_cents'
+        var show = function(v) { return v === '' ? 'empty' : money ? 'US$' + (parseInt(v) / 100).toFixed(2) : v }
+        return this.fieldLabel(x.field) + ' ' + show(x.from) + ' → ' + show(x.to)
+      }
+
+      // ── Filters ──
+      this.q = ''
+      this.avail = ''
+      this.inCat = ''
+      this.setQ = function(v) { this.q = v }
+      this.setAvail = function(v) { this.avail = v }
+      this.setInCat = function(v) { this.inCat = v }
+      this.inCatalog = function(code) {
+        return (this.books || []).some(function(b) { return b.bbt_code === code })
+      }
+      this.shown = function() {
+        var self = this
+        var words = self.q.toLowerCase().split(/\s+/).filter(Boolean)
+        return (self.titles || []).filter(function(t) {
+          if (self.avail && t.availability !== self.avail) return false
+          if (self.inCat && self.inCatalog(t.code) !== (self.inCat === 'yes')) return false
+          var hay = (t.code + ' ' + t.title).toLowerCase()
+          return words.every(function(w) { return hay.indexOf(w) >= 0 })
+        })
+      }
+
+      // ── PDF import: preview, then apply or discard ──
+      this.importing = false
+      this.applying = false
+      this.pvOpen = false
+      this.pvId = 0
+      this.pvDate = ''
+      this.pvParsed = 0
+      this.pvUnchanged = 0
+      this.pvStale = false
+      this.pvAdded = []
+      this.pvRemoved = []
+      this.pvChanged = []
+      this.pvUnreadable = []
+      this.pvBlanks = []
+      this.pvLinked = []
+      this.importPDF = function(file) {
+        var self = this
+        if (!file || self.importing) return
+        if (!self.api.previewBBTImport) { self.toast(self.NEWER, 'error'); return }
+        self.importing = true
+        self.api.previewBBTImport(file)
+          .then(function(p) {
+            var d = p.diff || {}
+            self.pvId = p.import_id
+            self.pvDate = p.list_date || ''
+            self.pvParsed = p.parsed_rows || 0
+            self.pvUnchanged = d.unchanged || 0
+            self.pvStale = !!p.stale
+            self.pvAdded = d.added || []
+            self.pvRemoved = d.removed || []
+            self.pvChanged = d.changed || []
+            self.pvUnreadable = p.unreadable || []
+            self.pvBlanks = p.rows_with_blanks || []
+            self.pvLinked = p.linked_books_removed || []
+            self.importing = false
+            self.pvOpen = true
+          })
+          .catch(function(e) { self.importing = false; self.toast(e.message || 'Could not read the PDF', 'error') })
+      }
+      this.applyImport = function() {
+        var self = this
+        if (self.applying) return
+        self.applying = true
+        self.api.applyBBTImport(self.pvId)
+          .then(function() {
+            self.applying = false
+            self.pvOpen = false
+            self.toast('BBT price list updated', 'success')
+            self.emit('reload')
+          })
+          .catch(function(e) {
+            self.applying = false
+            if (e.status === 409) self.pvStale = true
+            self.toast(e.message || 'Could not apply the list', 'error')
+          })
+      }
+      this.discardImport = function() {
+        var self = this
+        self.pvOpen = false
+        self.api.discardBBTImport(self.pvId).catch(function() {})
+      }
+
+      // ── One row ──
+      this.showModal = false
+      this._downOnBackdrop = false
+      this.editId = 0
+      this.form = { code: '', title: '', availability: 'MD', temple: '', retail: '', qty: '', lbs: '' }
+      this.saving = false
+      this.saveErr = null
+      this.delAsk = false
+      this.deleting = false
+      this.delLinked = []
+      this._open = function(id, f) {
+        this.editId = id
+        this.form.code = f.code
+        this.form.title = f.title
+        this.form.availability = f.availability
+        this.form.temple = f.temple
+        this.form.retail = f.retail
+        this.form.qty = f.qty
+        this.form.lbs = f.lbs
+        this.saving = false
+        this.deleting = false
+        this.saveErr = null
+        this.delAsk = false
+        this.delLinked = []
+        this.showModal = true
+      }
+      this.money = function(c) { return c == null ? '' : (c / 100).toFixed(2) }
+      this.openAdd = function() {
+        this._open(0, { code: '', title: '', availability: 'MD', temple: '', retail: '', qty: '', lbs: '' })
+      }
+      this.openEdit = function(t) {
+        this._open(t.id, { code: t.code, title: t.title, availability: t.availability || 'MD',
+          temple: this.money(t.temple_usd_cents), retail: this.money(t.retail_usd_cents),
+          qty: t.case_qty == null ? '' : String(t.case_qty), lbs: t.case_lbs == null ? '' : String(t.case_lbs) })
+      }
+      this.closeModal = function() {
+        this.saving = false
+        this.deleting = false
+        this.showModal = false
+      }
+      // '' → null (BBT printed nothing); otherwise a number, or NaN when it is not one.
+      this.num = function(v, scale) {
+        v = String(v).trim().replace(',', '.')
+        if (v === '') return null
+        var n = Number(v)
+        return isNaN(n) || n < 0 ? NaN : scale ? Math.round(n * scale) : n
+      }
+      this.saveRow = function() {
+        var self = this
+        if (self.saving) return
+        var body = {
+          code: self.form.code.trim().toUpperCase(),
+          title: self.form.title.trim(),
+          availability: self.form.availability,
+          temple_usd_cents: self.num(self.form.temple, 100),
+          retail_usd_cents: self.num(self.form.retail, 100),
+          case_qty: self.num(self.form.qty, 1),
+          case_lbs: self.num(self.form.lbs),
+        }
+        var bad = ['temple_usd_cents', 'retail_usd_cents', 'case_qty', 'case_lbs'].filter(function(k) { return body[k] !== null && isNaN(body[k]) })
+        if (bad.length) { self.saveErr = 'Not a valid number: ' + bad.map(function(k) { return self.fieldLabel(k) }).join(', '); return }
+        if (!self.api.updateBBTTitle) { self.saveErr = self.NEWER; return }
+        self.saving = true
+        self.saveErr = null
+        ;(self.editId ? self.api.updateBBTTitle(self.editId, body) : self.api.createBBTTitle(body))
+          .then(function() {
+            self.saving = false
+            self.showModal = false
+            self.toast(self.editId ? 'BBT title updated' : 'BBT title added', 'success')
+            self.emit('reload')
+          })
+          .catch(function(e) { self.saving = false; self.saveErr = e.message || 'Failed to save' })
+      }
+      this.askDelete = function() { this.delAsk = true }
+      this.cancelDelete = function() { this.delAsk = false; this.delLinked = [] }
+      this.deleteRow = function() {
+        var self = this
+        if (self.deleting) return
+        self.deleting = true
+        self.saveErr = null
+        self.api.deleteBBTTitle(self.editId, self.delLinked.length > 0)
+          .then(function() {
+            self.deleting = false
+            self.showModal = false
+            self.toast('Title removed from the BBT list', 'success')
+            self.emit('reload')
+          })
+          .catch(function(e) {
+            self.deleting = false
+            var linked = e.status === 409 && e.body && e.body.linked_books
+            if (linked && linked.length) self.delLinked = linked
+            else self.saveErr = e.message || 'Failed to remove'
+          })
+      }
+    </script>
+  </sankirtan-bbt-tab>
+</define-element>

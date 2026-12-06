@@ -420,8 +420,6 @@
       this.distributorsLoaded = false
 
       // BBT monthly score report — Excel export + emailed report (manager-only).
-      this.DEFAULT_TO = 'anuttamadasa.bms@gmail.com'
-      this.DEFAULT_CC = ['charith108@gmail.com', 'pgdasa.gkg@gmail.com']
       this.showEmailModal = false
       this.report = null
       this.reportLoading = false
@@ -742,26 +740,29 @@
       this.openEmailModal = function() {
         var self = this
         var r = self.reportRange()
-        var label = self.monthLabel(r.from)
-        self.emailTo = self.DEFAULT_TO
-        self.emailCc = self.DEFAULT_CC.join(', ')
-        self.emailSubject = 'ISKCON Montreal — BBT Score ' + label
-        self.emailMessage = 'Hare Krisna,\n\nPlease accept our humble obeisances, all glories to Srila Prabhupada.\n\nPlease find here the score for the Month of ' + label + ' for ISKCON Montreal.'
+        self.emailTo = ''
+        self.emailCc = ''
+        self.emailSubject = ''
+        self.emailMessage = ''
         self.emailSpecialNote = ''
         self.emailErr = null
         self.report = null
         self.reportLoading = true
         self.showEmailModal = true
-        self.api.getSankirtanReport(r.from, r.to)
-          .then(function(rep) {
-            self.report = rep
+        // Recipients and text come from goloka; a stale cached api.js lacks the helper.
+        var defaults = self.api.getSankirtanReportEmailDefaults
+          ? self.api.getSankirtanReportEmailDefaults(r.from, r.to)
+          : Promise.reject(new Error('Please refresh the page to load the latest version'))
+        Promise.all([self.api.getSankirtanReport(r.from, r.to), defaults])
+          .then(function(res) {
+            var d = res[1] || {}
+            self.report = res[0]
+            self.emailTo = d.to || ''
+            self.emailCc = (d.cc || []).join(', ')
+            self.emailSubject = d.subject || ''
+            self.emailMessage = d.message || ''
+            self.emailSpecialNote = d.special_note || ''
             self.reportLoading = false
-            // Prefill the (still-editable) note with the per-title counts of the books
-            // excluded from the BBT score (Farsi/Arabic + any manually-excluded title).
-            if (rep.excluded_books && rep.excluded_books.length) {
-              self.emailSpecialNote = rep.excluded_books
-                .map(function(r) { return r.title + (r.language ? ' (' + r.language + ')' : '') + ': ' + r.count }).join('\n')
-            }
           })
           .catch(function(e) {
             self.reportLoading = false

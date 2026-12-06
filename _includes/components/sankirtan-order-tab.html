@@ -1,5 +1,5 @@
 <define-element>
-  <sankirtan-order-tab active:boolean="false" books:array orders:array>
+  <sankirtan-order-tab active:boolean="false" books:array orders:array bbtrate:number="0">
     <style>
       :host { display: contents; }
       .order-list { display: flex; flex-direction: column; gap: var(--s-md); }
@@ -15,7 +15,20 @@
       .order-table .lang-row td { background: rgba(0,0,0,.03); font-weight: var(--f-wt-b); color: var(--c-text-dim); }
       .badge.badge-draft { background: #e5e7eb; color: #374151; }
       .badge.badge-active { background: #dbeafe; color: #1d4ed8; }
+      .order-costs { margin-top: var(--s-md); padding-top: var(--s-md); border-top: 1px solid var(--c-border); }
+      .order-costs h4 { margin: 0 0 var(--s-sm); font-size: var(--f-md); }
+      .order-costs h4 + p { margin: 0 0 var(--s-sm); font-size: var(--f-sm); }
+      .cost-table { margin-top: var(--s-sm); }
+      .cost-table th { color: var(--c-text-dim); font-weight: normal; text-align: left; }
+      .cost-table td { vertical-align: top; }
+      .cost-table input[type=text] { width: 6.5rem; max-width: 100%; }
+      .cost-table label { display: flex; align-items: flex-start; gap: var(--s-sm); cursor: pointer; }
+      .cost-sub { display: block; font-size: var(--f-xs); color: var(--c-text-dim); }
+      .cost-warn { color: var(--c-warn-amber, var(--c-warn)); font-size: var(--f-sm); margin: var(--s-sm) 0 0; padding-left: var(--s-lg); }
+      .cost-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-sm); margin-top: var(--s-md); }
       @media (max-width: 48rem) {
+        .cost-table input[type=text] { width: 100%; }
+        .cost-foot .btn { flex: 1 1 auto; }
         .order-head .order-actions { margin-left: 0; width: 100%; flex-wrap: wrap; gap: var(--s-sm); }
         .order-actions > .btn { flex: 1 1 auto; }
         .order-actions > span { display: inline-flex; flex: 1 1 auto; align-items: center; gap: var(--s-sm); }
@@ -83,6 +96,8 @@
                   :onclick="clearChecks(o)">Reset ticks</button>
                 <span class="order-actions">
                   <button :if="o.items.length" type="button" class="btn btn-outline btn-sm" :onclick="exportOrder(o)">Export Excel</button>
+                  <button :if="o.items.length" type="button" class="btn btn-outline btn-sm"
+                    :aria-expanded="costId === o.id ? 'true' : 'false'" :onclick="toggleCosts(o)">Costs</button>
                   <button :if="o.status === 'draft' && o.items.length" type="button" class="btn btn-primary btn-sm"
                     :class="{'btn-loading': o._saving}" :onclick="setStatus(o, 'active')">Activate</button>
                   <button :if="o.status === 'active' && !o._receiving" type="button" class="btn btn-primary btn-sm"
@@ -144,6 +159,8 @@
                 :text="o.items.length + ' title' + (o.items.length === 1 ? '' : 's') + ' · ' + orderBoxes(o) + ' boxes' + (o.status === 'completed' ? ' · ' + orderBooks(o) + ' books added' : '')"></span>
               <span class="order-actions">
                 <button type="button" class="btn btn-outline btn-sm" :onclick="exportOrder(o)">Export Excel</button>
+                <button :if="o.status === 'completed'" type="button" class="btn btn-outline btn-sm"
+                  :aria-expanded="costId === o.id ? 'true' : 'false'" :onclick="toggleCosts(o)">Costs & prices</button>
                 <button :if="o.status === 'completed' && !o._receiving" type="button" class="btn btn-outline btn-sm"
                   :onclick="startReceive(o)">Edit</button>
                 <button :if="o.status === 'cancelled'" type="button" class="btn btn-outline btn-sm"
@@ -184,6 +201,105 @@
                     :onclick="completeOrder(o)" :text="o.status === 'completed' ? 'Save & adjust stock' : 'Complete & update stock'"></button>
                   <button type="button" class="btn btn-outline btn-sm" :onclick="o._receiving = false">Back</button>
                 </span>
+              </div>
+            </div>
+
+            <!-- What the order cost; once received, the prices it suggests. Nothing changes a price until it is ticked and applied. -->
+            <div :if="costId === o.id" class="order-costs">
+              <h4>What this order cost</h4>
+              <div :hidden="!costLoading" class="dim">Loading…</div>
+              <div :hidden="!costErr" class="login-error" :text="costErr"></div>
+              <div :hidden="costLoading">
+                <div class="form-row">
+                  <div class="field">
+                    <label :for="'oc-inv-' + o.id">Invoice total (USD)</label>
+                    <input :id="'oc-inv-' + o.id" type="text" inputmode="decimal" placeholder="0.00"
+                      :value="cf.invoice" :oninput="e => setCost('invoice', e.target.value)">
+                  </div>
+                  <div class="field">
+                    <label :for="'oc-rate-' + o.id">Rate paid (1 USD in CAD)</label>
+                    <input :id="'oc-rate-' + o.id" type="text" inputmode="decimal" placeholder="1.0000"
+                      :value="cf.rate" :oninput="e => setCost('rate', e.target.value)">
+                    <button :if="bbtrate" type="button" class="btn-link" style="font-size:var(--f-xs)"
+                      :onclick="setCost('rate', bbtrate.toFixed(4))" :text="'Use today’s rate (' + bbtrate.toFixed(4) + ')'"></button>
+                  </div>
+                  <div class="field">
+                    <label :for="'oc-tr-' + o.id">Transportation (CAD)</label>
+                    <input :id="'oc-tr-' + o.id" type="text" inputmode="decimal" placeholder="0.00"
+                      :value="cf.transport" :oninput="e => setCost('transport', e.target.value)">
+                  </div>
+                  <div class="field">
+                    <label :for="'oc-ot-' + o.id">Other fees (CAD)</label>
+                    <input :id="'oc-ot-' + o.id" type="text" inputmode="decimal" placeholder="Customs, brokerage, taxes"
+                      :value="cf.other" :oninput="e => setCost('other', e.target.value)">
+                  </div>
+                </div>
+
+                <table class="table-cards cost-table">
+                  <thead><tr><th>Title</th><th style="width:9rem">Unit price (USD)</th><th style="width:9rem">Box weight (lbs)</th><th style="width:10rem">Landed cost per book</th></tr></thead>
+                  <tbody>
+                    <tr :each="l in repLines">
+                      <td>
+                        <span :text="l.title"></span>
+                        <span class="cost-sub" :text="[l.bbt_code ? 'BBT ' + l.bbt_code : 'Not linked to the BBT list', l.books_received ? l.books_received + ' books received' : ''].filter(Boolean).join(' · ')"></span>
+                      </td>
+                      <td data-label="Unit price (USD)"><input type="text" inputmode="decimal" placeholder="0.00" :aria-label="'Unit price of ' + l.title"
+                        :value="(cl[l.book_id] || {}).unit" :oninput="e => setLine(l.book_id, 'unit', e.target.value)"></td>
+                      <td data-label="Box weight (lbs)"><input type="text" inputmode="decimal" placeholder="—" :aria-label="'Box weight of ' + l.title"
+                        :value="(cl[l.book_id] || {}).lbs" :oninput="e => setLine(l.book_id, 'lbs', e.target.value)"></td>
+                      <td data-label="Landed cost per book">
+                        <strong :text="l.landed_cost_cents == null ? '—' : cad(l.landed_cost_cents)"></strong>
+                        <span class="cost-sub" :text="l.landed_cost_cents == null ? (l.note || '') : 'book ' + cad(l.goods_cad_cents) + ' + fees ' + cad(l.fee_cad_cents || 0)"></span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="dim" style="font-size:var(--f-xs); margin:var(--s-sm) 0 0" :hidden="repStatus === 'completed'">The landed cost per book is worked out once the order is received.</p>
+                <p class="dim" style="font-size:var(--f-xs); margin:var(--s-sm) 0 0" :hidden="repStatus !== 'completed'"
+                  :text="'Lines add up to ' + usd(repLinesUsd) + '. Fees of ' + cad(repFees) + (({ weight: ' are shared by box weight.', invoice_value: ' are shared by invoice value.' })[repShare] || ' are not shared yet.')"></p>
+                <ul class="cost-warn" :hidden="!repWarnings.length"><li :each="w in repWarnings" :text="w.charAt(0).toUpperCase() + w.slice(1)"></li></ul>
+
+                <div class="cost-foot">
+                  <button type="button" class="btn btn-primary btn-sm" :aria-busy="costSaving ? 'true' : null" :onclick="saveCosts(o)">Save costs</button>
+                  <button type="button" class="btn btn-outline btn-sm" :hidden="!missingFromBBT()" :onclick="refillCosts(o)">Fill empty cells from the BBT list</button>
+                  <button type="button" class="btn-link" style="margin-left:auto" :onclick="closeCosts()">Close</button>
+                </div>
+
+                <div :hidden="repStatus !== 'completed'" style="margin-top:var(--s-lg)">
+                  <h4>Suggested prices</h4>
+                  <p class="dim">Cost is the average of the copies already on the shelf and the new ones. Retail keeps the same margin. Change a figure if you want, tick the books to update, then apply. Nothing changes until you do.</p>
+                  <table class="table-cards cost-table">
+                    <thead><tr><th>Title</th><th style="width:11rem">Cost price (CAD)</th><th style="width:11rem">Retail price (CAD)</th></tr></thead>
+                    <tbody>
+                      <tr :each="l in priceLines()">
+                        <td>
+                          <label>
+                            <input type="checkbox" :checked="(px[l.book_id] || {}).on" :onchange="e => setPx(l.book_id, 'on', e.target.checked)">
+                            <span>
+                              <span :text="l.title"></span>
+                              <span class="cost-sub" :text="[l.stock_before + ' on the shelf before', l.price_applied_at ? 'prices applied ' + fmtDate(l.price_applied_at) : ''].filter(Boolean).join(' · ')"></span>
+                            </span>
+                          </label>
+                        </td>
+                        <td data-label="Cost price (CAD)">
+                          <input type="text" inputmode="decimal" placeholder="—" :aria-label="'New cost price of ' + l.title"
+                            :value="(px[l.book_id] || {}).cost" :oninput="e => setPx(l.book_id, 'cost', e.target.value)">
+                          <span class="cost-sub" :text="'now ' + cad(l.current_cost_cents)"></span>
+                        </td>
+                        <td data-label="Retail price (CAD)">
+                          <input type="text" inputmode="decimal" placeholder="—" :aria-label="'New retail price of ' + l.title"
+                            :value="(px[l.book_id] || {}).retail" :oninput="e => setPx(l.book_id, 'retail', e.target.value)">
+                          <span class="cost-sub" :text="'now ' + cad(l.current_retail_price_cents)"></span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p class="dim" :hidden="priceLines().length" style="font-size:var(--f-sm)">No books were received on this order.</p>
+                  <div class="cost-foot" :hidden="!priceLines().length">
+                    <button type="button" class="btn btn-primary btn-sm" :disabled="!tickedCount()" :aria-busy="pxSaving ? 'true' : null"
+                      :onclick="applyPrices(o)" :text="tickedCount() ? 'Update prices of ' + tickedCount() + ' book' + (tickedCount() === 1 ? '' : 's') : 'Tick the books to update'"></button>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -287,7 +403,7 @@
         var m = {}
         var done = o.status === 'completed'
         o.items.forEach(function(it) {
-          m[it.book_id] = { ordered: it.boxes_ordered, boxes: done ? it.boxes_received : it.boxes_ordered, perbox: done && it.books_per_box ? it.books_per_box : '' }
+          m[it.book_id] = { ordered: it.boxes_ordered, boxes: done ? it.boxes_received : it.boxes_ordered, perbox: done && it.books_per_box ? it.books_per_box : (it.bbt_case_qty || '') }
         })
         this.orders.forEach(function(o2) { if (o2.id !== o.id) o2._receiving = false })
         this.recv = m
@@ -326,8 +442,142 @@
             self.clearChecks(o)
             self.toast(o.status === 'completed' ? 'Order corrected — stock adjusted' : 'Order completed — stock updated', 'success')
             self.emit('reload')
+            if (self.api.getSankirtanOrderCosts) { self.costId = o.id; self.loadCosts(o.id) }
           })
           .catch(function(e) { o._saving = false; self.toast(e.message || 'Failed to complete order', 'error') })
+      }
+      // ── Costs and price suggestions (one order open at a time) ──
+      this.usd = function(c) { return c == null ? '—' : 'US$' + (c / 100).toFixed(2) }
+      this.cad = function(c) { return c == null ? '—' : 'CA$' + (c / 100).toFixed(2) }
+      this.costId = 0
+      this.costLoading = false
+      this.costSaving = false
+      this.pxSaving = false
+      this.costErr = null
+      this.cf = { invoice: '', rate: '', transport: '', other: '' }
+      this.cl = {}     // book id → { unit, lbs } as typed
+      this.px = {}     // book id → { on, cost, retail } as typed
+      this.repLines = []
+      this.repWarnings = []
+      this.repShare = ''
+      this.repStatus = ''
+      this.repLinesUsd = 0
+      this.repFees = 0
+      this.money = function(c) { return c == null ? '' : (c / 100).toFixed(2) }
+      this.fillCosts = function(r) {
+        var self = this, cl = {}, px = {}
+        ;(r.lines || []).forEach(function(l) {
+          cl[l.book_id] = { unit: self.money(l.unit_usd_cents), lbs: l.case_lbs == null ? '' : String(l.case_lbs) }
+          px[l.book_id] = { on: false, cost: self.money(l.suggested_cost_cents), retail: self.money(l.suggested_retail_price_cents) }
+        })
+        self.cf.invoice = self.money(r.invoice_usd_cents)
+        self.cf.rate = r.usd_cad_rate == null ? '' : String(r.usd_cad_rate)
+        self.cf.transport = r.transport_cad_cents ? self.money(r.transport_cad_cents) : ''
+        self.cf.other = r.other_fees_cad_cents ? self.money(r.other_fees_cad_cents) : ''
+        self.cl = cl
+        self.px = px
+        self.repLines = r.lines || []
+        self.repWarnings = (r.warnings || []).filter(function(w) { return !/:\s*$/.test(w) })
+        self.repShare = r.share_method || ''
+        self.repStatus = r.status || ''
+        self.repLinesUsd = r.lines_usd_cents || 0
+        self.repFees = r.fees_cad_cents || 0
+      }
+      this.loadCosts = function(id) {
+        var self = this
+        self.costLoading = true
+        self.costErr = null
+        self.api.getSankirtanOrderCosts(id)
+          .then(function(r) { if (self.costId === id) self.fillCosts(r); self.costLoading = false })
+          .catch(function(e) { self.costLoading = false; self.costErr = e.message || 'Failed to load the costs' })
+      }
+      this.toggleCosts = function(o) {
+        if (this.costId === o.id) { this.costId = 0; return }
+        if (!this.api.getSankirtanOrderCosts) { this.toast('A newer version of Mandir is available — please hard-refresh the page', 'error'); return }
+        this.repLines = []
+        this.repWarnings = []
+        this.costSaving = false
+        this.pxSaving = false
+        this.costId = o.id
+        this.loadCosts(o.id)
+      }
+      this.closeCosts = function() { this.costSaving = false; this.pxSaving = false; this.costId = 0 }
+      this.setCost = function(field, v) { this.cf[field] = v }
+      this.setLine = function(bookId, field, v) { if (this.cl[bookId]) this.cl[bookId][field] = v }
+      this.setPx = function(bookId, field, v) { if (this.px[bookId]) this.px[bookId][field] = v }
+      this.missingFromBBT = function() {
+        var self = this
+        return self.repLines.some(function(l) {
+          var c = self.cl[l.book_id] || {}
+          return l.bbt_code && (!c.unit || !c.lbs)
+        })
+      }
+      // '' → null; otherwise a number (× scale, rounded), or NaN when it is not one.
+      this.num = function(v, scale) {
+        v = String(v == null ? '' : v).trim().replace(',', '.')
+        if (v === '') return null
+        var n = Number(v)
+        return isNaN(n) || n < 0 ? NaN : scale ? Math.round(n * scale) : n
+      }
+      this.saveCosts = function(o) {
+        var self = this
+        if (self.costSaving) return
+        var body = {
+          invoice_usd_cents: self.num(self.cf.invoice, 100),
+          usd_cad_rate: self.num(self.cf.rate),
+          transport_cad_cents: self.num(self.cf.transport, 100) || 0,
+          other_fees_cad_cents: self.num(self.cf.other, 100) || 0,
+          items: self.repLines.map(function(l) {
+            var c = self.cl[l.book_id] || {}
+            return { book_id: l.book_id, unit_usd_cents: self.num(c.unit, 100), case_lbs: self.num(c.lbs) }
+          }),
+        }
+        var bad = [body.invoice_usd_cents, body.usd_cad_rate, self.num(self.cf.transport, 100), self.num(self.cf.other, 100)]
+          .concat(body.items.map(function(i) { return i.unit_usd_cents }), body.items.map(function(i) { return i.case_lbs }))
+          .some(function(n) { return n !== null && isNaN(n) })
+        if (bad) { self.costErr = 'One of the amounts is not a valid number'; return }
+        if (body.usd_cad_rate !== null && (body.usd_cad_rate < 0.5 || body.usd_cad_rate > 3)) { self.costErr = 'The rate looks wrong: it is the price of 1 US dollar in Canadian dollars, such as 1.37'; return }
+        self._putCosts(o, body, 'Costs saved')
+      }
+      this.refillCosts = function(o) { this._putCosts(o, { refill_from_bbt: true }, 'Filled from the BBT list') }
+      this._putCosts = function(o, body, done) {
+        var self = this
+        self.costSaving = true
+        self.costErr = null
+        self.api.setSankirtanOrderCosts(o.id, body)
+          .then(function(r) { self.costSaving = false; self.fillCosts(r); self.toast(done, 'success') })
+          .catch(function(e) { self.costSaving = false; self.costErr = e.message || 'Failed to save the costs' })
+      }
+      this.priceLines = function() {
+        return this.repLines.filter(function(l) { return l.books_received > 0 })
+      }
+      this.tickedCount = function() {
+        var self = this
+        return self.priceLines().filter(function(l) { return (self.px[l.book_id] || {}).on }).length
+      }
+      this.applyPrices = function(o) {
+        var self = this
+        if (self.pxSaving) return
+        var bad = false
+        var items = self.priceLines().filter(function(l) { return (self.px[l.book_id] || {}).on }).map(function(l) {
+          var p = self.px[l.book_id], it = { book_id: l.book_id }
+          var cost = self.num(p.cost, 100), retail = self.num(p.retail, 100)
+          if ((cost !== null && isNaN(cost)) || (retail !== null && isNaN(retail)) || (cost === null && retail === null)) bad = true
+          if (cost !== null) it.cost_cents = cost
+          if (retail !== null) it.retail_price_cents = retail
+          return it
+        })
+        if (bad) { self.costErr = 'Every ticked book needs a valid cost or retail price'; return }
+        self.pxSaving = true
+        self.costErr = null
+        self.api.applySankirtanOrderPrices(o.id, items)
+          .then(function(res) {
+            self.pxSaving = false
+            if (res && res.costs) self.fillCosts(res.costs)
+            self.toast('Prices updated for ' + items.length + ' book' + (items.length === 1 ? '' : 's'), 'success')
+            self.emit('reload')
+          })
+          .catch(function(e) { self.pxSaving = false; self.costErr = e.message || 'Failed to update the prices' })
       }
       this.orderBoxes = function(o) {
         return o.items.reduce(function(sum, it) { return sum + (o.status === 'completed' ? it.boxes_received : it.boxes_ordered) }, 0)

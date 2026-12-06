@@ -1,0 +1,235 @@
+---
+title: Claude access
+preloads:
+  - /lib/icons.js
+---
+<div class="page-header">
+  <h1>Claude access</h1>
+  <p class="dim">Keys that let Claude read and act in goloka on the temple's behalf</p>
+</div>
+
+<div :if="loading" class="section-loader"><img src="/assets/preloader.svg"></div>
+<div :if="loadErr" class="login-error" :text="'Could not load the access keys: ' + loadErr"></div>
+
+<div :if="!loading && !loadErr" class="mcp-stack">
+
+  <div class="card">
+    <div class="card-header">
+      <h3>Address to give Claude</h3>
+      <button class="btn btn-outline btn-sm" type="button" :onclick="copy(mcpUrl)">Copy</button>
+    </div>
+    <div class="mcp-code" :text="mcpUrl"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3>What Claude may do</h3>
+      <a :if="can('roles:update')" class="btn btn-outline btn-sm" href="{{ '/app/admin/roles/' | relative_url }}">Change in Roles</a>
+    </div>
+    <p :if="!account.exists" class="dim mcp-note">The “Claude MCP” account is created with the first key.</p>
+    <p :if="account.archived" class="mcp-warn">The “Claude MCP” account is archived, so its keys do not work.</p>
+    <p :if="account.exists && !perms.length" class="dim mcp-note">Nothing yet — give the Claude role some permissions.</p>
+    <div :if="perms.length" class="mcp-perms">
+      <span :each="p in perms" class="badge" :text="fmtCat(p.split(':')[0]) + ' · ' + (p.split(':')[1] || '')"></span>
+    </div>
+    <p :if="account.exists" class="dim mcp-note" :text="'Every key acts as ' + account.email + '.'"></p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3>Keys</h3>
+      <button class="btn btn-primary btn-sm" type="button" :onclick="openCreate()">Create key</button>
+    </div>
+    <p :if="!tokens.length" class="dim mcp-note">No keys yet.</p>
+    <table :if="tokens.length" class="table-cards mcp-keys">
+      <thead>
+        <tr><th>Label</th><th>Created</th><th>Last used</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        <tr :each="t in tokens">
+          <td :text="t.label || 'Unnamed key'"></td>
+          <td data-label="Created" :text="fmtDate(t.created_at)"></td>
+          <td data-label="Last used" :text="t.last_used_at ? fmtTime(t.last_used_at) : 'Never'"></td>
+          <td data-label="Status">
+            <span class="badge badge-sm" :class="t.active ? 'mcp-on' : 'mcp-off'"
+              :title="t.revoked_at ? 'Revoked ' + fmtTime(t.revoked_at) : ''"
+              :text="t.active ? 'Active' : t.revoked_at ? 'Revoked' : 'Inactive'"></span>
+          </td>
+          <td colspan="1" class="mcp-act">
+            <button :if="t.active" class="btn btn-outline btn-sm mcp-revoke" type="button"
+              :class="{'btn-loading': t._revoking}" :disabled="t._revoking"
+              :onclick="revoke(t)">Revoke</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h3>Connect the Claude web chat</h3></div>
+    <ol class="mcp-steps">
+      <li>In Claude, open <strong>Customize → Connectors → Add custom connector</strong>.</li>
+      <li>URL: the address above.</li>
+      <li>Sign-in: <strong>API key</strong>, sent as <span class="mcp-inline">Authorization: Bearer</span>.</li>
+      <li>Paste the key.</li>
+    </ol>
+    <p class="dim mcp-note">To change the key, remove the connector and add it again with the new one.</p>
+  </div>
+</div>
+
+<!-- Create key -->
+<div :if="showCreate" class="modal-overlay"
+  :onclick="e => { if (e.target === e.currentTarget) closeCreate() }"
+  :onkeydown.esc.document="closeCreate()">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Create key</h2>
+      <button class="modal-close" type="button" aria-label="Close" :onclick="closeCreate" :html="icon('close')"></button>
+    </div>
+    <form class="modal-body" :onsubmit.prevent="create()">
+      <div class="field">
+        <label for="mcp-label">Label</label>
+        <input id="mcp-label" type="text" required maxlength="80" placeholder="e.g. Treasurer's Claude"
+          :value="newLabel" :change="v => newLabel = v">
+      </div>
+      <p class="dim mcp-note">Name who or what will use it, so you know which key to revoke later.</p>
+      <div :hidden="!createErr" class="login-error" :text="createErr"></div>
+      <button type="submit" class="btn btn-primary" :class="{'btn-loading': creating}" :disabled="creating">Create key</button>
+    </form>
+  </div>
+</div>
+
+<!-- The new key, shown once. Closes only with Done. -->
+<div :if="newKey" class="modal-overlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Copy this key now</h2>
+    </div>
+    <div class="modal-body">
+      <p class="mcp-warn">This key cannot be shown again. Anyone holding it can act as Claude in goloka — treat it like a password.</p>
+      <div class="field">
+        <label :text="'Key — ' + newKey.label"></label>
+        <div class="mcp-code" :text="newKey.token"></div>
+      </div>
+      <button class="btn btn-primary" type="button" :onclick="copy(newKey.token)">Copy key</button>
+      <button class="btn btn-outline" type="button" :onclick="closeKey()">Done</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .mcp-stack { display: flex; flex-direction: column; gap: var(--s-md); max-width: 46rem; }
+  .mcp-code {
+    font-family: var(--f-mono);
+    font-size: var(--f-sm);
+    overflow-wrap: anywhere;
+    user-select: all;
+    background: var(--c-neutral-hover);
+    border-radius: var(--r-sm);
+    padding: var(--s-sm) var(--s-md);
+  }
+  .mcp-inline { font-family: var(--f-mono); font-size: var(--f-sm); }
+  .mcp-note { font-size: var(--f-sm); margin: var(--s-sm) 0 0; }
+  .mcp-warn {
+    font-size: var(--f-sm);
+    margin: 0 0 var(--s-sm);
+    padding: var(--s-sm) var(--s-md);
+    border-radius: var(--r-sm);
+    background: var(--c-warn-bg);
+    border: 1px solid var(--c-warn-border);
+    color: var(--c-warn-text);
+  }
+  .mcp-perms { display: flex; flex-wrap: wrap; gap: var(--s-xs); }
+  .mcp-keys { width: 100%; font-size: var(--f-sm); }
+  .mcp-act { text-align: right; }
+  .mcp-revoke { color: var(--c-err); }
+  .mcp-on  { background: var(--c-ok-active); color: var(--c-ok); }
+  .mcp-off { background: var(--c-neutral-hover); color: var(--c-text-dim); }
+  .mcp-steps { margin: 0; padding-left: 1.4em; font-size: var(--f-sm); display: flex; flex-direction: column; gap: var(--s-xs); }
+</style>
+
+<script type="module">
+  import { init, auth, toast, fmtCat } from 'lib/app.js'
+  import { api } from 'lib/api.js'
+
+  if (!auth.can('settings:manage')) {
+    location.replace(new URL('../../', location.href).href)
+    throw new Error('redirecting')
+  }
+
+  const s = init({
+    loading: true,
+    loadErr: null,
+    mcpUrl: '',
+    account: { email: '', exists: false, archived: false },
+    perms: [],
+    tokens: [],
+
+    showCreate: false,
+    newLabel: '',
+    creating: false,
+    createErr: null,
+    newKey: null,
+
+    fmtCat,
+    fmtDate: v => v ? new Date(v).toLocaleDateString([], { dateStyle: 'medium' }) : '',
+    fmtTime: v => v ? new Date(v).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '',
+
+    copy(text) {
+      navigator.clipboard.writeText(text)
+        .then(() => toast('Copied', 'success'))
+        .catch(() => toast('Could not copy — select the text and copy it by hand'))
+    },
+
+    openCreate() { s.newLabel = ''; s.createErr = null; s.creating = false; s.showCreate = true },
+    closeCreate() { if (!s.creating) s.showCreate = false },
+
+    async create() {
+      if (s.creating) return
+      s.creating = true
+      s.createErr = null
+      try {
+        const res = await api.createMcpToken(s.newLabel.trim())
+        s.creating = false
+        s.showCreate = false
+        s.newKey = { label: res.label, token: res.token }
+        load()
+      } catch (e) {
+        s.creating = false
+        s.createErr = e.message || 'Failed to create the key'
+      }
+    },
+    closeKey() { s.newKey = null },
+
+    async revoke(t) {
+      if (!confirm(`Revoke "${t.label || 'this key'}"? Claude stops working with it at once, and this cannot be undone.`)) return
+      t._revoking = true
+      try {
+        await api.revokeMcpToken(t.id)
+        toast('Key revoked', 'success')
+        await load()
+      } catch (e) {
+        t._revoking = false
+        toast(e.message || 'Failed to revoke the key')
+      }
+    },
+  })
+
+  async function load() {
+    try {
+      const res = await api.getMcpTokens()
+      const a = res.account || {}
+      s.mcpUrl = res.mcp_url || ''
+      s.account = { email: a.email || '', exists: !!a.exists, archived: !!a.archived }
+      s.perms = a.permissions || []
+      s.tokens = (res.tokens || []).map(t => ({ ...t, _revoking: false }))
+      s.loadErr = null
+    } catch (e) {
+      s.loadErr = e.message || 'Failed to load'
+    } finally {
+      s.loading = false
+    }
+  }
+
+  load()
+</script>

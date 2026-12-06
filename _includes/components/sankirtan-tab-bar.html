@@ -5,6 +5,7 @@
       <!-- Phones: one pop-up menu instead of a row of tabs -->
       <select class="m-only tab-select" aria-label="Sankirtan section" :onchange="e => emit('tabchange', e.target.value)">
         <option :if="full" value="catalog" :selected="active === 'catalog'">Catalog</option>
+        <option :if="full" value="bbt" :selected="active === 'bbt'">BBT list</option>
         <option :if="full" value="sessions" :selected="active === 'sessions'">Sessions</option>
         <option :if="full && leaderboard" value="leaderboard" :selected="active === 'leaderboard'">Leaderboard</option>
         <option :if="full" value="metrics" :selected="active === 'metrics'">Metrics</option>
@@ -17,6 +18,9 @@
         <button :if="full" type="button" class="pill-tab" role="tab"
           :class="{'pill-tab-active': active === 'catalog'}"
           :onclick="emit('tabchange', 'catalog')">Catalog</button>
+        <button :if="full" type="button" class="pill-tab" role="tab"
+          :class="{'pill-tab-active': active === 'bbt'}"
+          :onclick="emit('tabchange', 'bbt')">BBT list</button>
         <button :if="full" type="button" class="pill-tab" role="tab"
           :class="{'pill-tab-active': active === 'sessions'}"
           :onclick="emit('tabchange', 'sessions')">Sessions</button>
