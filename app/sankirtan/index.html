@@ -9,6 +9,8 @@ preloads:
     <div style="display:flex; flex-wrap:wrap; gap:var(--s-sm)">
       <a :if="full && can('sankirtan:manage')" href="https://iskconmontrealsankirtan.com/admin/books"
          target="_blank" rel="noopener" class="btn btn-outline btn-sm">Digital books ledger ↗</a>
+      <a :if="full && activeTab !== 'bbt'" href="/assets/bbt-price-list.pdf" target="_blank" rel="noopener"
+         class="btn btn-outline btn-sm">BBT price list (PDF) ↗</a>
     </div>
   </div>
   <sankirtan-stats :if="full" :sessions="sessions" :aliases="placeAliases" :loading="!sessionsLoaded && !sessionsErr"

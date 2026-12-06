@@ -31,12 +31,13 @@
           <strong :text="listdate ? 'BBT Los Angeles — inventory as of ' + fmtDay(listdate) : 'BBT price list'"></strong>
           <span class="dim" style="font-size:var(--f-sm)"
             :text="rate ? '1 USD = ' + rate.toFixed(4) + ' CAD · ' + fmtDay(ratedate) + (ratestale ? ' (last known rate)' : '') : 'No exchange rate available — prices shown in USD only'"></span>
-          <span class="bbt-actions" :hidden="!canmanage">
-            <button type="button" class="btn btn-outline btn-sm" :aria-busy="importing ? 'true' : null"
+          <span class="bbt-actions">
+            <a class="btn btn-outline btn-sm" href="/assets/bbt-price-list.pdf" target="_blank" rel="noopener">Open PDF ↗</a>
+            <button type="button" class="btn btn-outline btn-sm" :hidden="!canmanage" :aria-busy="importing ? 'true' : null"
               :onclick="(host || document).querySelector('#bbt-pdf-input')?.click()">Import PDF</button>
             <input type="file" id="bbt-pdf-input" accept="application/pdf,.pdf" style="display:none"
               :onchange="e => { importPDF(e.target.files[0]); e.target.value = '' }">
-            <button type="button" class="btn btn-outline btn-sm" :onclick="openAdd()">Add title</button>
+            <button type="button" class="btn btn-outline btn-sm" :hidden="!canmanage" :onclick="openAdd()">Add title</button>
           </span>
         </div>
 
@@ -90,6 +91,15 @@
               <input class="filter-search" type="search" placeholder="Search code or title…" aria-label="Search the BBT list"
                 :value="q" :oninput="e => setQ(e.target.value)">
             </div>
+            <select aria-label="Language" :onchange="e => setLang(e.target.value)" style="width:auto">
+              <option value="" :selected="lang === ''">All languages</option>
+              <option :each="l in langs()" :value="l" :text="l" :selected="lang === l"></option>
+            </select>
+            <select aria-label="Cover" :onchange="e => setCover(e.target.value)" style="width:auto">
+              <option value="" :selected="cover === ''">All covers</option>
+              <option value="Soft" :selected="cover === 'Soft'">Soft cover</option>
+              <option value="Hard" :selected="cover === 'Hard'">Hard cover</option>
+            </select>
             <select aria-label="Availability" :onchange="e => setAvail(e.target.value)" style="width:auto">
               <option value="" :selected="avail === ''">All availability</option>
               <option value="MD" :selected="avail === 'MD'">Mass distribution</option>
@@ -122,7 +132,7 @@
                       <button :if="canmanage" type="button" class="btn-link m-only" :onclick="openEdit(t)">Edit</button>
                     </div>
                     <span class="bbt-sub"
-                      :text="[t.availability === 'TS' ? 'Temple services — limited quantity' : '', inCatalog(t.code) ? 'In our catalog' : ''].filter(Boolean).join(' · ')"></span>
+                      :text="[langOf(t), coverOf(t) ? coverOf(t) + ' cover' : '', t.availability === 'TS' ? 'Temple services — limited quantity' : '', inCatalog(t.code) ? 'In our catalog' : ''].filter(Boolean).join(' · ')"></span>
                   </td>
                   <td class="n" data-label="Temple price">
                     <span :text="usd(t.temple_usd_cents)"></span>
@@ -239,6 +249,35 @@
       this.q = ''
       this.avail = ''
       this.inCat = ''
+      this.lang = ''
+      this.cover = ''
+      this.setLang = function(v) { this.lang = v }
+      this.setCover = function(v) { this.cover = v }
+      // BBT names the language in the title; a title that names none is English.
+      // A local, not state: a state object answers window names too ("self", "top").
+      var LANG_WORDS = { arabic:'Arabic', bengali:'Bengali', chinese:'Chinese', farsi:'Farsi', persian:'Farsi', french:'French',
+        german:'German', gujarati:'Gujarati', hindi:'Hindi', italian:'Italian', japanese:'Japanese', kannada:'Kannada', korean:'Korean',
+        malayalam:'Malayalam', marathi:'Marathi', nepali:'Nepali', oriya:'Oriya', odia:'Oriya', portuguese:'Portuguese',
+        punjabi:'Punjabi', russian:'Russian', spanish:'Spanish', tamil:'Tamil', telugu:'Telugu', urdu:'Urdu' }
+      this.langOf = function(t) {
+        var words = String(t.title || '').toLowerCase().split(/[^a-z]+/)
+        for (var i = 0; i < words.length; i++) if (LANG_WORDS.hasOwnProperty(words[i])) return LANG_WORDS[words[i]]
+        return 'English'
+      }
+      // Cover as printed in the title, else the cover of the catalog book linked to it; '' when neither says.
+      this.coverOf = function(t) {
+        var title = String(t.title || '')
+        if (/\b(soft|softbound|softcover|paperback)\b/i.test(title)) return 'Soft'
+        if (/\b(hard|hardbound|hardcover)\b/i.test(title)) return 'Hard'
+        var b = (this.books || []).filter(function(b) { return b.bbt_code === t.code && !b.is_stack && b.category })[0]
+        var c = b ? b.category[0] : ''
+        return c === 'H' ? 'Hard' : c === 'S' ? 'Soft' : ''
+      }
+      this.langs = function() {
+        var self = this, seen = {}
+        ;(self.titles || []).forEach(function(t) { seen[self.langOf(t)] = 1 })
+        return Object.keys(seen).sort(function(a, b) { return a === 'English' ? -1 : b === 'English' ? 1 : a < b ? -1 : 1 })
+      }
       this.setQ = function(v) { this.q = v }
       this.setAvail = function(v) { this.avail = v }
       this.setInCat = function(v) { this.inCat = v }
@@ -249,6 +288,8 @@
         var self = this
         var words = self.q.toLowerCase().split(/\s+/).filter(Boolean)
         return (self.titles || []).filter(function(t) {
+          if (self.lang && self.langOf(t) !== self.lang) return false
+          if (self.cover && self.coverOf(t) !== self.cover) return false
           if (self.avail && t.availability !== self.avail) return false
           if (self.inCat && self.inCatalog(t.code) !== (self.inCat === 'yes')) return false
           var hay = (t.code + ' ' + t.title).toLowerCase()

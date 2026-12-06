@@ -110,25 +110,26 @@
             <input class="filter-search" type="search" placeholder="Search title…"
               :value="filterSearch" :oninput="e => filterSearch = e.target.value">
           </div>
-          <select :value="filterType" :change="v => filterType = v" style="width:auto">
-            <option value="">All</option>
-            <option value="book">Books</option>
-            <option value="stack">Stacks</option>
+          <!-- No :value on these selects: it drops their options when the tab is left and re-opened. -->
+          <select aria-label="Type" :onchange="e => filterType = e.target.value" style="width:auto">
+            <option value="" :selected="filterType === ''">All</option>
+            <option value="book" :selected="filterType === 'book'">Books</option>
+            <option value="stack" :selected="filterType === 'stack'">Stacks</option>
           </select>
-          <select :value="filterSize" :change="v => filterSize = v" style="width:auto">
-            <option value="">All sizes</option>
-            <option :each="s in SIZES" :value="s" :text="s"></option>
+          <select aria-label="Size" :onchange="e => filterSize = e.target.value" style="width:auto">
+            <option value="" :selected="filterSize === ''">All sizes</option>
+            <option :each="s in SIZES" :value="s" :text="s" :selected="filterSize === s"></option>
           </select>
-          <select :value="filterLanguage" :change="v => filterLanguage = v" style="width:auto">
-            <option value="">All languages</option>
-            <option :each="l in LANGUAGES" :value="l" :text="l"></option>
+          <select aria-label="Language" :onchange="e => filterLanguage = e.target.value" style="width:auto">
+            <option value="" :selected="filterLanguage === ''">All languages</option>
+            <option :each="l in LANGUAGES" :value="l" :text="l" :selected="filterLanguage === l"></option>
           </select>
-          <select :value="filterCover" :change="v => filterCover = v" style="width:auto">
-            <option value="">All covers</option>
-            <option value="Soft">Soft</option>
-            <option value="Hard">Hard</option>
-            <option value="Audio">Audiobook</option>
-            <option value="Ebook">Audiobook + Ebook</option>
+          <select aria-label="Cover" :onchange="e => filterCover = e.target.value" style="width:auto">
+            <option value="" :selected="filterCover === ''">All covers</option>
+            <option value="Soft" :selected="filterCover === 'Soft'">Soft</option>
+            <option value="Hard" :selected="filterCover === 'Hard'">Hard</option>
+            <option value="Audio" :selected="filterCover === 'Audio'">Audiobook</option>
+            <option value="Ebook" :selected="filterCover === 'Ebook'">Audiobook + Ebook</option>
           </select>
           <label style="display:flex; align-items:center; gap:var(--s-xs); font-size:var(--f-sm); cursor:pointer; white-space:nowrap">
             <input type="checkbox" :value="filterNeedOrder" :change="v => filterNeedOrder = v">
@@ -136,7 +137,7 @@
           </label>
           <button :if="filterSearch || filterType || filterSize || filterLanguage || filterCover || filterNeedOrder"
             type="button" class="btn btn-outline"
-            :onclick="filterSearch=''; filterType=''; filterSize=''; filterLanguage=''; filterCover=''; filterNeedOrder=false">Clear</button>
+            :onclick="e => clearFilters(e.target.closest('.filter-bar'))">Clear</button>
           <div class="filter-bar-actions" style="margin-left:auto; display:flex; gap:var(--s-xs)">
             <button :if="canmanage" type="button" class="btn btn-outline"
               :class="{'btn-loading': importing}"
@@ -676,6 +677,11 @@
       this.filterSearch = ''
       this.filterSize = ''
       this.filterLanguage = ''
+      // The menus keep what the person picked, so they are put back to their first line by hand.
+      this.clearFilters = function(bar) {
+        this.filterSearch = ''; this.filterType = ''; this.filterSize = ''; this.filterLanguage = ''; this.filterCover = ''; this.filterNeedOrder = false
+        bar.querySelectorAll('select').forEach(function(el) { el.selectedIndex = 0 })
+      }
       this.filterCover = ''
       this.filterType = ''   // '' = all, 'book', 'stack'
       this.filterNeedOrder = false

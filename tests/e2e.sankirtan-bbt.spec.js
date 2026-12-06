@@ -24,6 +24,18 @@ test.describe('e2e: BBT price list and order costs', () => {
     await expect(row).toContainText('US$2.85')
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/bbt-list.png`, fullPage: true })
 
+    // Language and cover filters read the title; the PDF itself opens from the list.
+    await page.getByLabel('Search the BBT list').fill('')
+    await expect(page.getByLabel('Language').locator('option')).toHaveCount(20)
+    await page.getByLabel('Language').selectOption('Spanish')
+    await page.getByLabel('Cover', { exact: true }).selectOption('Hard')
+    const rows = page.locator('.bbt-table tbody tr')
+    await expect(rows).toHaveCount(1)
+    await expect(rows.locator('.bbt-code')).toHaveText('SPBGH')
+    await page.getByLabel('Language').selectOption('')
+    await page.getByLabel('Cover', { exact: true }).selectOption('')
+    await expect(page.getByRole('link', { name: 'Open PDF' })).toHaveAttribute('href', '/assets/bbt-price-list.pdf')
+
     // 2. A catalog book linked to BGS shows its BBT price in the book form.
     const book = await (await ctx.post('/api/sankirtan/books', { data: {
       title, category: 'S3', language: 'English', pages: 900, cost_cents: 400, retail_price_cents: 1000, stock: 40, bbt_code: 'BGS',
