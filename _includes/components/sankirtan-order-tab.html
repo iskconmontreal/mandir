@@ -25,22 +25,32 @@
       .cost-table label { display: flex; align-items: flex-start; gap: var(--s-sm); cursor: pointer; }
       .cost-sub { display: block; font-size: var(--f-xs); color: var(--c-text-dim); }
       .cost-warn { color: var(--c-warn-amber, var(--c-warn)); font-size: var(--f-sm); margin: var(--s-sm) 0 0; padding-left: var(--s-lg); }
-      .doc-list { list-style: none; margin: 0 0 var(--s-sm); padding: 0; }
-      .doc-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-xs) var(--s-md); padding: var(--s-sm) 0; border-bottom: 1px solid var(--c-border); font-size: var(--f-sm); }
-      .doc-list .doc-kind { font-weight: var(--f-wt-b); min-width: 9rem; }
-      .doc-list .doc-amount { font-weight: var(--f-wt-b); }
-      .doc-list .doc-actions { margin-left: auto; display: inline-flex; gap: var(--s-md); }
-      .doc-list .doc-actions .btn-link { color: var(--c-accent); font-weight: var(--f-wt); font-size: var(--f-sm); }
-      .doc-add { margin-bottom: var(--s-lg); }
-      .doc-add summary { cursor: pointer; color: var(--c-accent); font-size: var(--f-sm); }
-      .doc-add .form-row { margin-top: var(--s-sm); }
+      .doc-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-md); margin-bottom: var(--s-md); }
+      .doc-card { display: flex; flex-direction: column; gap: var(--s-sm); padding: var(--s-md); border: 1px solid var(--c-border); border-radius: var(--r-md); background: var(--c-bg); }
+      .doc-card.over { border-color: var(--c-accent); background: var(--c-accent-hover); }
+      .doc-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-sm); }
+      .doc-total { font-size: var(--f-lg); font-weight: var(--f-wt-b); }
+      .doc-list { list-style: none; margin: 0; padding: 0; font-size: var(--f-sm); }
+      .doc-list li { padding: var(--s-sm) 0; border-top: 1px solid var(--c-border); }
+      .doc-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-xs) var(--s-sm); }
+      .doc-row .doc-links { margin-left: auto; display: inline-flex; gap: var(--s-md); }
+      .doc-card .btn-link { color: var(--c-accent); font-weight: var(--f-wt); font-size: var(--f-sm); }
+      .doc-edit { display: flex; flex-direction: column; gap: var(--s-xs); }
+      .doc-edit input { width: 100%; }
+      .doc-edit .doc-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-md); margin-top: var(--s-xs); }
+      .doc-drop, .doc-busy { display: flex; align-items: center; justify-content: center; gap: var(--s-sm); min-height: var(--h-tap); margin-top: auto; padding: var(--s-sm); border: 1px dashed var(--c-border); border-radius: var(--r-sm); font-size: var(--f-sm); color: var(--c-text-dim); text-align: center; }
+      .doc-drop { cursor: pointer; }
+      .doc-drop:hover, .doc-drop:focus-within { border-color: var(--c-accent); color: var(--c-accent); }
+      .doc-busy::before { content: ''; flex: none; width: 1rem; height: 1rem; border: 2px solid var(--c-border); border-top-color: var(--c-accent); border-radius: 50%; animation: btn-spin .6s linear infinite; }
+      .cost-rate { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-sm); font-size: var(--f-sm); margin-bottom: var(--s-sm); }
+      .cost-rate input { width: 6.5rem; }
+      .doc-row[hidden], .doc-edit[hidden], .doc-drop[hidden], .doc-busy[hidden] { display: none; }
       .cost-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-sm); margin-top: var(--s-md); }
       @media (max-width: 48rem) {
         .cost-table input[type=text] { width: 100%; }
         .cost-foot .btn { flex: 1 1 auto; }
-        .doc-list .doc-kind { min-width: 100%; }
-        .doc-list .doc-actions { margin-left: 0; width: 100%; }
-        .doc-list .btn-link { min-height: var(--h-tap); }
+        .doc-cards { grid-template-columns: minmax(0, 1fr); }
+        .doc-card .btn-link { min-height: var(--h-tap); }
         .order-head .order-actions { margin-left: 0; width: 100%; flex-wrap: wrap; gap: var(--s-sm); }
         .order-actions > .btn { flex: 1 1 auto; }
         .order-actions > span { display: inline-flex; flex: 1 1 auto; align-items: center; gap: var(--s-sm); }
@@ -172,7 +182,7 @@
               <span class="order-actions">
                 <button type="button" class="btn btn-outline btn-sm" :onclick="exportOrder(o)">Export Excel</button>
                 <button :if="o.status === 'completed'" type="button" class="btn btn-outline btn-sm"
-                  :aria-expanded="costId === o.id ? 'true' : 'false'" :onclick="toggleCosts(o)">Costs & prices</button>
+                  :aria-expanded="costId === o.id ? 'true' : 'false'" :onclick="toggleCosts(o)">Costs</button>
                 <button :if="o.status === 'completed' && !o._receiving" type="button" class="btn btn-outline btn-sm"
                   :onclick="startReceive(o)">Edit</button>
                 <button :if="o.status === 'cancelled'" type="button" class="btn btn-outline btn-sm"
@@ -216,152 +226,87 @@
               </div>
             </div>
 
-            <!-- What the order cost; once received, the prices it suggests. Nothing changes a price until it is ticked and applied. -->
+            <!-- What the order cost: one card per kind of paper. Dropping a file reads it and saves it. -->
             <div :if="costId === o.id" class="order-costs">
               <h4>What this order cost</h4>
               <div :hidden="!costLoading" class="dim">Loading…</div>
               <div :hidden="!costErr" class="login-error" :text="costErr"></div>
               <div :hidden="costLoading">
-                <p class="dim" style="font-size:var(--f-sm); margin:0 0 var(--s-sm)">Record each paper with its amount and attach the file as proof: the BBT invoice, the transportation receipts, the customs clearance bills. The totals below follow.</p>
-                <ul class="doc-list" :hidden="!docs.length">
-                  <li :each="d in docs">
-                    <span class="doc-kind" :text="({ bbt_invoice: 'BBT invoice', transport: 'Transportation', customs: 'Customs clearance' })[d.kind]"></span>
-                    <span class="doc-amount" :text="d.amount_cents == null ? 'Proof only' : (d.currency === 'USD' ? usd(d.amount_cents) : cad(d.amount_cents))"></span>
-                    <span class="dim" :text="[d.date, d.reference ? 'No. ' + d.reference : '', d.note].filter(Boolean).join(' · ')"></span>
-                    <span class="doc-actions">
-                      <button type="button" class="btn-link" :hidden="!d.filename" :onclick="openDoc(o, d)" :text="'Open ' + d.filename"></button>
-                      <label class="btn-link" :hidden="!!d.filename" style="cursor:pointer">Attach the file
-                        <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" hidden :onchange="e => attachDoc(o, d, e)">
-                      </label>
-                      <button type="button" class="btn-link" style="color:var(--c-err)" :aria-label="'Remove this document'" :onclick="removeDoc(o, d)"
-                        :text="docConfirm === d.id ? 'Tap again to remove' : 'Remove'"></button>
-                    </span>
-                  </li>
-                </ul>
-                <details class="doc-add">
-                  <summary>Add an invoice or a receipt</summary>
-                  <div class="field" style="margin-top:var(--s-sm)">
-                    <label :for="'od-file-' + o.id">File (PDF or picture)</label>
-                    <input :id="'od-file-' + o.id" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" :onchange="e => readDoc(e)">
-                    <span class="cost-sub" role="status" :text="({ reading: 'Reading the document…', done: 'Filled in from the document. Check the figures against the paper before adding.', partial: 'Only part of it could be read. Complete the figures from the paper.', failed: docReadErr })[docRead] || 'Choose the file first: the figures below fill in by themselves.'"></span>
-                  </div>
-                  <div class="form-row">
-                    <div class="field">
-                      <label :for="'od-kind-' + o.id">What is it?</label>
-                      <select :id="'od-kind-' + o.id" :onchange="e => setNd('kind', e.target.value)">
-                        <option value="bbt_invoice">BBT invoice</option>
-                        <option value="transport">Transportation</option>
-                        <option value="customs">Customs clearance</option>
-                      </select>
+                <div class="doc-cards">
+                  <div :each="k in kinds" class="doc-card" :class="{ over: dragKind === k.key }"
+                    :ondragover="e => dragOver(k.key, e)" :ondragleave="e => dragOver('', e)" :ondrop="e => dropDoc(o, k.key, e)">
+                    <div class="doc-card-head">
+                      <strong :text="k.label"></strong>
+                      <span class="doc-total" :text="tot[k.key] == null ? '—' : (k.key === 'bbt_invoice' ? usd(tot[k.key]) : cad(tot[k.key]))"></span>
                     </div>
-                    <div class="field">
-                      <label :for="'od-amt-' + o.id" :text="nd.kind === 'bbt_invoice' ? 'Total (USD)' : 'Total paid (CAD)'"></label>
-                      <input :id="'od-amt-' + o.id" type="text" inputmode="decimal" placeholder="0.00"
-                        :value="nd.amount" :oninput="e => setNd('amount', e.target.value)">
-                    </div>
-                    <div class="field">
-                      <label :for="'od-date-' + o.id">Date on the document</label>
-                      <input :id="'od-date-' + o.id" type="date" :value="nd.date" :oninput="e => setNd('date', e.target.value)">
-                    </div>
-                    <div class="field">
-                      <label :for="'od-ref-' + o.id">Invoice or receipt number</label>
-                      <input :id="'od-ref-' + o.id" type="text" maxlength="100" :value="nd.reference" :oninput="e => setNd('reference', e.target.value)">
-                    </div>
-                  </div>
-                  <p class="dim" style="font-size:var(--f-xs); margin:var(--s-sm) 0"
-                    :text="({ bbt_invoice: 'On the BBT invoice: TOTAL AMOUNT on the last page (not Paid today or Balance due), ORDER DATE, and Invoice # at the top right.', transport: 'On the carrier’s receipt: Amount paid, Date paid and Receipt #.', customs: 'On the broker’s bill: TOTAL CAD at the bottom, the date and invoice number at the top right. Add the brokerage bill and the “GST to CARM” bill as two documents.' })[nd.kind]"></p>
-                  <button type="button" class="btn btn-outline btn-sm" :aria-busy="docSaving ? 'true' : null" :onclick="e => addDoc(o, e)">Add document</button>
-                </details>
-
-                <div class="form-row">
-                  <div class="field">
-                    <label :for="'oc-inv-' + o.id">Invoice total (USD)</label>
-                    <input :id="'oc-inv-' + o.id" type="text" inputmode="decimal" placeholder="0.00"
-                      :value="cf.invoice" :oninput="e => setCost('invoice', e.target.value)">
-                  </div>
-                  <div class="field">
-                    <label :for="'oc-rate-' + o.id">Rate paid (1 USD in CAD)</label>
-                    <input :id="'oc-rate-' + o.id" type="text" inputmode="decimal" placeholder="1.0000"
-                      :value="cf.rate" :oninput="e => setCost('rate', e.target.value)">
-                    <button :if="bbtrate" type="button" class="btn-link" style="font-size:var(--f-xs)"
-                      :onclick="setCost('rate', bbtrate.toFixed(4))" :text="'Use today’s rate (' + bbtrate.toFixed(4) + ')'"></button>
-                  </div>
-                  <div class="field">
-                    <label :for="'oc-tr-' + o.id">Transportation (CAD)</label>
-                    <input :id="'oc-tr-' + o.id" type="text" inputmode="decimal" placeholder="0.00"
-                      :value="cf.transport" :oninput="e => setCost('transport', e.target.value)">
-                  </div>
-                  <div class="field">
-                    <label :for="'oc-ot-' + o.id">Other fees (CAD)</label>
-                    <input :id="'oc-ot-' + o.id" type="text" inputmode="decimal" placeholder="Customs, brokerage, taxes"
-                      :value="cf.other" :oninput="e => setCost('other', e.target.value)">
+                    <span class="cost-sub" style="text-align:right" :hidden="k.key !== 'bbt_invoice' || tot.bbt_invoice == null || !rateNow"
+                      :text="cad(Math.round((tot.bbt_invoice || 0) * rateNow)) + ' at ' + rateNow.toFixed(4)"></span>
+                    <ul class="doc-list">
+                      <li :each="d in docs.filter(x => x.kind === k.key)">
+                        <div class="doc-row" :hidden="editId === d.id">
+                          <strong :text="d.amount_cents == null ? 'Amount not read' : (d.currency === 'USD' ? usd(d.amount_cents) : cad(d.amount_cents))"></strong>
+                          <span class="dim" :text="[d.date, d.reference ? 'No. ' + d.reference : '', d.note].filter(Boolean).join(' · ')"></span>
+                          <span class="doc-links">
+                            <button type="button" class="btn-link" :hidden="!d.filename" :aria-label="'Open ' + d.filename" :onclick="openDoc(o, d)">Open</button>
+                            <button type="button" class="btn-link" :aria-label="'Edit document ' + (d.reference || d.id)" :onclick="startEdit(d)">Edit</button>
+                          </span>
+                        </div>
+                        <div class="doc-edit" :hidden="editId !== d.id">
+                          <input type="text" inputmode="decimal" placeholder="0.00" :aria-label="d.currency === 'USD' ? 'Total (USD)' : 'Total paid (CAD)'"
+                            :value="ed.amount" :oninput="e => setEd('amount', e.target.value)">
+                          <input type="date" aria-label="Date on the document" :value="ed.date" :oninput="e => setEd('date', e.target.value)">
+                          <input type="text" maxlength="100" placeholder="Invoice or receipt number" aria-label="Invoice or receipt number"
+                            :value="ed.reference" :oninput="e => setEd('reference', e.target.value)">
+                          <span class="doc-links">
+                            <button type="button" class="btn btn-primary btn-sm" :onclick="saveEdit(o, d)">Save</button>
+                            <button type="button" class="btn-link" :onclick="startEdit(null)">Cancel</button>
+                            <button type="button" class="btn-link" style="color:var(--c-err); margin-left:auto" :onclick="removeDoc(o, d)"
+                              :text="docConfirm === d.id ? 'Tap again to remove' : 'Remove'"></button>
+                          </span>
+                        </div>
+                      </li>
+                    </ul>
+                    <div class="doc-busy" role="status" :hidden="!busy[k.key]" :text="busy[k.key]"></div>
+                    <label class="doc-drop" :hidden="!!busy[k.key]">Drop the file here, or choose it
+                      <input type="file" multiple hidden accept="application/pdf,image/png,image/jpeg,image/webp"
+                        :aria-label="'File for ' + k.label" :onchange="e => pickDoc(o, k.key, e)">
+                    </label>
                   </div>
                 </div>
 
+                <div class="cost-rate">
+                  <label :for="'oc-rate-' + o.id">Rate, 1 USD in CAD</label>
+                  <input :id="'oc-rate-' + o.id" type="text" inputmode="decimal" placeholder="1.0000"
+                    :value="cf.rate" :oninput="e => setCost('rate', e.target.value)" :onchange="saveRate(o)">
+                  <span class="dim" :hidden="savedRate != null || !bbtrate">Today’s rate</span>
+                </div>
+
                 <table class="table-cards cost-table">
-                  <thead><tr><th>Title</th><th style="width:9rem">Unit price (USD)</th><th style="width:9rem">Box weight (lbs)</th><th style="width:10rem">Landed cost per book</th></tr></thead>
+                  <thead><tr><th>Title</th><th style="width:9rem">BBT price (USD)</th><th style="width:9rem">In CAD</th><th style="width:12rem">Cost with transport and customs</th></tr></thead>
                   <tbody>
                     <tr :each="l in repLines">
                       <td>
                         <span :text="l.title"></span>
                         <span class="cost-sub" :text="[l.bbt_code ? 'BBT ' + l.bbt_code : 'Not linked to the BBT list', l.books_received ? l.books_received + ' books received' : ''].filter(Boolean).join(' · ')"></span>
                       </td>
-                      <td data-label="Unit price (USD)"><input type="text" inputmode="decimal" placeholder="0.00" :aria-label="'Unit price of ' + l.title"
-                        :value="(cl[l.book_id] || {}).unit" :oninput="e => setLine(l.book_id, 'unit', e.target.value)"></td>
-                      <td data-label="Box weight (lbs)"><input type="text" inputmode="decimal" placeholder="—" :aria-label="'Box weight of ' + l.title"
-                        :value="(cl[l.book_id] || {}).lbs" :oninput="e => setLine(l.book_id, 'lbs', e.target.value)"></td>
-                      <td data-label="Landed cost per book">
-                        <strong :text="l.landed_cost_cents == null ? '—' : cad(l.landed_cost_cents)"></strong>
-                        <span class="cost-sub" :text="l.landed_cost_cents == null ? (l.note || '') : 'book ' + cad(l.goods_cad_cents) + ' + fees ' + cad(l.fee_cad_cents || 0)"></span>
+                      <td data-label="BBT price (USD)" :text="usd(l.unit_usd_cents)"></td>
+                      <td data-label="In CAD" :text="rateNow && l.unit_usd_cents != null ? cad(Math.round(l.unit_usd_cents * rateNow)) : '—'"></td>
+                      <td data-label="Cost with transport and customs">
+                        <strong :text="cad(landed(l))"></strong>
+                        <span class="cost-sub" :text="'in the catalog now: ' + cad(l.current_cost_cents)"></span>
                       </td>
                     </tr>
                   </tbody>
                 </table>
-                <p class="dim" style="font-size:var(--f-xs); margin:var(--s-sm) 0 0" :hidden="repStatus === 'completed'">The landed cost per book is worked out once the order is received.</p>
-                <p class="dim" style="font-size:var(--f-xs); margin:var(--s-sm) 0 0" :hidden="repStatus !== 'completed'"
-                  :text="'Lines add up to ' + usd(repLinesUsd) + '. Fees of ' + cad(repFees) + (({ weight: ' are shared by box weight.', invoice_value: ' are shared by invoice value.' })[repShare] || ' are not shared yet.')"></p>
-                <ul class="cost-warn" :hidden="!repWarnings.length"><li :each="w in repWarnings" :text="w.charAt(0).toUpperCase() + w.slice(1)"></li></ul>
+
+                <p class="dim" style="font-size:var(--f-sm); margin:var(--s-sm) 0 0"
+                  :text="feePct() == null ? 'The cost with transport and customs shows once the BBT invoice and the rate are in.' : 'Transport and customs add ' + Math.round(feePct() * 100) + '% to the BBT price of every book on this order.'"></p>
 
                 <div class="cost-foot">
-                  <button type="button" class="btn btn-primary btn-sm" :aria-busy="costSaving ? 'true' : null" :onclick="saveCosts(o)">Save costs</button>
-                  <button type="button" class="btn btn-outline btn-sm" :hidden="!missingFromBBT()" :onclick="refillCosts(o)">Fill empty cells from the BBT list</button>
+                  <button type="button" class="btn btn-primary btn-sm" :hidden="repStatus !== 'completed' || feePct() == null" :aria-busy="pxSaving ? 'true' : null"
+                    :onclick="applyCosts(o)" :text="pxConfirm ? 'Tap again to replace the cost prices in the catalog' : 'Update cost prices in the catalog'"></button>
+                  <span class="dim" style="font-size:var(--f-xs)" :hidden="repStatus !== 'completed' || feePct() == null">Press it when all the papers are in. Retail prices do not change.</span>
                   <button type="button" class="btn-link" style="margin-left:auto" :onclick="closeCosts()">Close</button>
-                </div>
-
-                <div :hidden="repStatus !== 'completed'" style="margin-top:var(--s-lg)">
-                  <h4>Suggested prices</h4>
-                  <p class="dim">Cost is the average of the copies already on the shelf and the new ones. Retail keeps the same margin. Change a figure if you want, tick the books to update, then apply. Nothing changes until you do.</p>
-                  <table class="table-cards cost-table">
-                    <thead><tr><th>Title</th><th style="width:11rem">Cost price (CAD)</th><th style="width:11rem">Retail price (CAD)</th></tr></thead>
-                    <tbody>
-                      <tr :each="l in priceLines()">
-                        <td>
-                          <label>
-                            <input type="checkbox" :checked="(px[l.book_id] || {}).on" :onchange="e => setPx(l.book_id, 'on', e.target.checked)">
-                            <span>
-                              <span :text="l.title"></span>
-                              <span class="cost-sub" :text="[l.stock_before + ' on the shelf before', l.price_applied_at ? 'prices applied ' + fmtDate(l.price_applied_at) : ''].filter(Boolean).join(' · ')"></span>
-                            </span>
-                          </label>
-                        </td>
-                        <td data-label="Cost price (CAD)">
-                          <input type="text" inputmode="decimal" placeholder="—" :aria-label="'New cost price of ' + l.title"
-                            :value="(px[l.book_id] || {}).cost" :oninput="e => setPx(l.book_id, 'cost', e.target.value)">
-                          <span class="cost-sub" :text="'now ' + cad(l.current_cost_cents)"></span>
-                        </td>
-                        <td data-label="Retail price (CAD)">
-                          <input type="text" inputmode="decimal" placeholder="—" :aria-label="'New retail price of ' + l.title"
-                            :value="(px[l.book_id] || {}).retail" :oninput="e => setPx(l.book_id, 'retail', e.target.value)">
-                          <span class="cost-sub" :text="'now ' + cad(l.current_retail_price_cents)"></span>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                  <p class="dim" :hidden="priceLines().length" style="font-size:var(--f-sm)">No books were received on this order.</p>
-                  <div class="cost-foot" :hidden="!priceLines().length">
-                    <button type="button" class="btn btn-primary btn-sm" :disabled="!tickedCount()" :aria-busy="pxSaving ? 'true' : null"
-                      :onclick="applyPrices(o)" :text="tickedCount() ? 'Update prices of ' + tickedCount() + ' book' + (tickedCount() === 1 ? '' : 's') : 'Tick the books to update'"></button>
-                  </div>
                 </div>
               </div>
             </div>
@@ -509,50 +454,76 @@
           })
           .catch(function(e) { o._saving = false; self.toast(e.message || 'Failed to complete order', 'error') })
       }
-      // ── Costs and price suggestions (one order open at a time) ──
+      // ── Costs (one order open at a time) ──
       this.usd = function(c) { return c == null ? '—' : 'US$' + (c / 100).toFixed(2) }
       this.cad = function(c) { return c == null ? '—' : 'CA$' + (c / 100).toFixed(2) }
       this.costId = 0
       this.costLoading = false
-      this.costSaving = false
-      this.pxSaving = false
       this.costErr = null
-      this.cf = { invoice: '', rate: '', transport: '', other: '' }
-      this.cl = {}     // book id → { unit, lbs } as typed
-      this.px = {}     // book id → { on, cost, retail } as typed
+      this.cf = { rate: '' }
       this.repLines = []
-      this.repWarnings = []
-      this.repShare = ''
       this.repStatus = ''
-      this.repLinesUsd = 0
-      this.repFees = 0
+      this.goodsUsd = null  // the BBT invoice total, or the lines added up
+      this.pxSaving = false
+      this.pxConfirm = false
+      this.savedRate = null
+      this.rateNow = 0  // the order's rate, or today's while it has none
+      this.kinds = [{ key: 'bbt_invoice', label: 'BBT invoice' }, { key: 'transport', label: 'Transportation' }, { key: 'customs', label: 'Customs clearance' }]
+      this.tot = { bbt_invoice: null, transport: null, customs: null }
+      this.busy = { bbt_invoice: '', transport: '', customs: '' }
+      this.dragKind = ''
+      this.docs = []
+      this.docConfirm = 0
+      this.editId = 0
+      this.ed = { amount: '', date: '', reference: '' }
       this.money = function(c) { return c == null ? '' : (c / 100).toFixed(2) }
       this.fillCosts = function(r) {
-        var self = this, cl = {}, px = {}
-        ;(r.lines || []).forEach(function(l) {
-          cl[l.book_id] = { unit: self.money(l.unit_usd_cents), lbs: l.case_lbs == null ? '' : String(l.case_lbs) }
-          px[l.book_id] = { on: false, cost: self.money(l.suggested_cost_cents), retail: self.money(l.suggested_retail_price_cents) }
-        })
-        self.cf.invoice = self.money(r.invoice_usd_cents)
-        self.cf.rate = r.usd_cad_rate == null ? '' : String(r.usd_cad_rate)
-        self.cf.transport = r.transport_cad_cents ? self.money(r.transport_cad_cents) : ''
-        self.cf.other = r.other_fees_cad_cents ? self.money(r.other_fees_cad_cents) : ''
-        self.cl = cl
-        self.px = px
+        var self = this
+        self.savedRate = r.usd_cad_rate == null ? null : r.usd_cad_rate
+        self.rateNow = self.savedRate || self.bbtrate || 0
+        self.cf.rate = self.rateNow ? (self.savedRate == null ? self.rateNow.toFixed(4) : String(self.savedRate)) : ''
+        self.tot.bbt_invoice = r.invoice_usd_cents == null ? null : r.invoice_usd_cents
+        self.tot.transport = r.transport_cad_cents || null
+        self.tot.customs = r.other_fees_cad_cents || null
         self.docs = r.documents || []
         self.repLines = r.lines || []
-        self.repWarnings = (r.warnings || []).filter(function(w) { return !/:\s*$/.test(w) })
-        self.repShare = r.share_method || ''
         self.repStatus = r.status || ''
-        self.repLinesUsd = r.lines_usd_cents || 0
-        self.repFees = r.fees_cad_cents || 0
+        self.goodsUsd = r.invoice_usd_cents || r.lines_usd_cents || null
+        self.pxConfirm = false
+      }
+      // Transport and customs as a share of the BBT price in CAD; the same for every book.
+      this.feePct = function() {
+        if (!this.goodsUsd || !this.rateNow) return null
+        return ((this.tot.transport || 0) + (this.tot.customs || 0)) / (this.goodsUsd * this.rateNow)
+      }
+      this.landed = function(l) {
+        var pct = this.feePct()
+        return pct == null || l.unit_usd_cents == null ? null : Math.round(l.unit_usd_cents * this.rateNow * (1 + pct))
+      }
+      this.applyCosts = function(o) {
+        var self = this
+        if (self.pxSaving) return
+        if (!self.pxConfirm) { self.pxConfirm = true; return }
+        var items = self.repLines.filter(function(l) { return l.books_received > 0 && self.landed(l) != null })
+          .map(function(l) { return { book_id: l.book_id, cost_cents: self.landed(l) } })
+        if (!items.length) { self.pxConfirm = false; self.costErr = 'No book received on this order has a BBT price'; return }
+        self.pxSaving = true
+        self.costErr = null
+        self.api.applySankirtanOrderPrices(o.id, items)
+          .then(function(res) {
+            self.pxSaving = false
+            if (res && res.costs) self.fillCosts(res.costs)
+            else self.loadCosts(o.id)
+            self.toast('Cost price updated for ' + items.length + ' book' + (items.length === 1 ? '' : 's'), 'success')
+          })
+          .catch(function(e) { self.pxSaving = false; self.pxConfirm = false; self.costErr = e.message || 'Failed to update the cost prices' })
       }
       this.loadCosts = function(id) {
         var self = this
         self.costLoading = true
         self.costErr = null
         self.api.getSankirtanOrderCosts(id)
-          .then(function(r) { if (self.costId === id) self.fillCosts(r); self.costLoading = false })
+          .then(function(r) { if (self.costId === id) { self.fillCosts(r); self.fillFromBBT(id, r) } self.costLoading = false })
           .catch(function(e) { self.costLoading = false; self.costErr = e.message || 'Failed to load the costs' })
       }
       this.toggleCosts = function(o) {
@@ -560,24 +531,17 @@
         if (!this.api.getSankirtanOrderCosts) { this.toast('A newer version of Mandir is available — please hard-refresh the page', 'error'); return }
         this.docs = []
         this.docConfirm = 0
-        this.docSaving = false
+        this.editId = 0
         this.repLines = []
-        this.repWarnings = []
-        this.costSaving = false
         this.pxSaving = false
         this.costId = o.id
         this.loadCosts(o.id)
       }
-      this.closeCosts = function() { this.costSaving = false; this.pxSaving = false; this.costId = 0 }
-      this.setCost = function(field, v) { this.cf[field] = v }
-      this.setLine = function(bookId, field, v) { if (this.cl[bookId]) this.cl[bookId][field] = v }
-      this.setPx = function(bookId, field, v) { if (this.px[bookId]) this.px[bookId][field] = v }
-      this.missingFromBBT = function() {
-        var self = this
-        return self.repLines.some(function(l) {
-          var c = self.cl[l.book_id] || {}
-          return l.bbt_code && (!c.unit || !c.lbs)
-        })
+      this.closeCosts = function() { this.costId = 0 }
+      this.setCost = function(field, v) {
+        this.cf[field] = v
+        var n = this.num(v)
+        this.rateNow = n && !isNaN(n) ? n : 0
       }
       // '' → null; otherwise a number (× scale, rounded), or NaN when it is not one.
       this.num = function(v, scale) {
@@ -586,105 +550,99 @@
         var n = Number(v)
         return isNaN(n) || n < 0 ? NaN : scale ? Math.round(n * scale) : n
       }
-      this.saveCosts = function(o) {
-        var self = this
-        if (self.costSaving) return
-        var body = {
-          invoice_usd_cents: self.num(self.cf.invoice, 100),
-          usd_cad_rate: self.num(self.cf.rate),
-          transport_cad_cents: self.num(self.cf.transport, 100) || 0,
-          other_fees_cad_cents: self.num(self.cf.other, 100) || 0,
-          items: self.repLines.map(function(l) {
-            var c = self.cl[l.book_id] || {}
-            return { book_id: l.book_id, unit_usd_cents: self.num(c.unit, 100), case_lbs: self.num(c.lbs) }
-          }),
-        }
-        var bad = [body.invoice_usd_cents, body.usd_cad_rate, self.num(self.cf.transport, 100), self.num(self.cf.other, 100)]
-          .concat(body.items.map(function(i) { return i.unit_usd_cents }), body.items.map(function(i) { return i.case_lbs }))
-          .some(function(n) { return n !== null && isNaN(n) })
-        if (bad) { self.costErr = 'One of the amounts is not a valid number'; return }
-        if (body.usd_cad_rate !== null && (body.usd_cad_rate < 0.5 || body.usd_cad_rate > 3)) { self.costErr = 'The rate looks wrong: it is the price of 1 US dollar in Canadian dollars, such as 1.37'; return }
-        self._putCosts(o, body, 'Costs saved')
-      }
-      this.refillCosts = function(o) { this._putCosts(o, { refill_from_bbt: true }, 'Filled from the BBT list') }
-      this._putCosts = function(o, body, done) {
-        var self = this
-        self.costSaving = true
+      this.saveRate = function(o) {
+        var self = this, rate = self.num(self.cf.rate)
+        if (rate === null || rate === self.savedRate) return
+        if (isNaN(rate) || rate < 0.5 || rate > 3) { self.costErr = 'The rate looks wrong: it is the price of 1 US dollar in Canadian dollars, such as 1.37'; return }
         self.costErr = null
-        self.api.setSankirtanOrderCosts(o.id, body)
-          .then(function(r) { self.costSaving = false; self.fillCosts(r); self.toast(done, 'success') })
-          .catch(function(e) { self.costSaving = false; self.costErr = e.message || 'Failed to save the costs' })
+        self.api.setSankirtanOrderCosts(o.id, { usd_cad_rate: rate })
+          .then(function(r) { self.fillCosts(r); self.toast('Rate saved', 'success') })
+          .catch(function(e) { self.costErr = e.message || 'Failed to save the rate' })
       }
-      // ── Documents: invoice, receipts and bills, with the file as proof ──
-      this.docs = []
-      this.docSaving = false
-      this.docConfirm = 0
-      this.nd = { kind: 'bbt_invoice', amount: '', date: '', reference: '', note: '' }
-      this.setNd = function(field, v) { this.nd[field] = v }
-      // Choosing a file asks goloka to read it; the answer only pre-fills the form.
-      this.docRead = ''
-      this.docReadErr = ''
-      this.readDoc = function(e) {
-        var self = this, file = e.target.files[0]
-        var select = e.target.closest('details').querySelector('select')
-        self.docRead = ''
-        if (!file || !self.api.readSankirtanOrderDocument) return
-        self.docRead = 'reading'
-        self.api.readSankirtanOrderDocument(file)
-          .then(function(r) {
-            if (e.target.files[0] !== file) return
-            if (r.kind) { self.nd.kind = r.kind; select.value = r.kind }
-            self.nd.amount = r.amount_cents == null ? '' : self.money(r.amount_cents)
-            self.nd.date = r.date || ''
-            self.nd.reference = r.reference || ''
-            self.nd.note = r.note || ''
-            self.docRead = r.kind && r.amount_cents != null && r.date ? 'done' : 'partial'
-          })
-          .catch(function(err) {
-            if (e.target.files[0] !== file) return
-            self.docReadErr = err.message || 'The document could not be read automatically — type the figures by hand'
-            self.docRead = 'failed'
-          })
+      // Lines linked to the BBT list take its price when they have none.
+      this.fillFromBBT = function(id, r) {
+        var self = this
+        if (!(r.lines || []).some(function(l) { return l.bbt_code && l.unit_usd_cents == null })) return
+        self.api.setSankirtanOrderCosts(id, { refill_from_bbt: true })
+          .then(function(r2) { if (self.costId === id) self.fillCosts(r2) })
+          .catch(function() {})
       }
+      // ── Documents: a dropped file is read by goloka, then saved with what was read ──
       this.stale = function() {
-        if (this.api.addSankirtanOrderDocument) return false
+        if (this.api.addSankirtanOrderDocument && this.api.updateSankirtanOrderDocument) return false
         this.toast('A newer version of Mandir is available — please hard-refresh the page', 'error')
         return true
       }
-      this.docDone = function(r, msg) {
-        this.docSaving = false
-        this.docConfirm = 0
-        this.fillCosts(r)
-        this.toast(msg, 'success')
+      this.dragOver = function(kind, e) { e.preventDefault(); this.dragKind = kind }
+      this.dropDoc = function(o, kind, e) {
+        e.preventDefault()
+        this.dragKind = ''
+        this.takeDocs(o, kind, Array.from(e.dataTransfer.files || []))
       }
-      this.addDoc = function(o, e) {
+      this.pickDoc = function(o, kind, e) {
+        this.takeDocs(o, kind, Array.from(e.target.files || []), e.target)
+      }
+      // The chosen file is let go only once it is saved, so the same one can be picked again.
+      this.done = function(kind, input) { this.busy[kind] = ''; if (input) input.value = '' }
+      this.takeDocs = function(o, kind, files, input) {
+        var self = this, i = 0
+        if (!files.length || self.busy[kind] || self.stale()) return
+        self.costErr = null
+        var next = function() {
+          if (i >= files.length || self.costId !== o.id) { self.done(kind, input); self.keepRate(o); return }
+          var picked = files[i++], file
+          self.busy[kind] = 'Reading ' + picked.name + '…'
+          // One copy in memory serves both requests, whatever happens to the file on disk.
+          picked.arrayBuffer()
+            .then(function(buf) {
+              file = new File([buf], picked.name, { type: picked.type })
+              return self.api.readSankirtanOrderDocument(file).catch(function() { return {} })
+            })
+            .then(function(r) {
+              self.busy[kind] = 'Saving ' + file.name + '…'
+              return self.api.addSankirtanOrderDocument(o.id, { kind: kind, amount_cents: r.amount_cents == null ? null : r.amount_cents,
+                date: r.date || '', reference: r.reference || '', note: r.note || '' }, file)
+            })
+            .then(function(r) {
+              self.fillCosts(r)
+              var added = (r.documents || []).reduce(function(a, d) { return !a || d.id > a.id ? d : a }, null)
+              if (added && added.amount_cents == null) {
+                self.startEdit(added)
+                self.toast('The file is saved, but its amount could not be read — type it in', 'error')
+              }
+              next()
+            })
+            .catch(function(err) { self.done(kind, input); self.costErr = err.message || 'Failed to save the document' })
+        }
+        next()
+      }
+      // An order with no rate yet takes today's as soon as it has a paper.
+      this.keepRate = function(o) {
         var self = this
-        if (self.docSaving || self.stale()) return
-        if (self.docRead === 'reading') { self.costErr = 'The document is still being read — one moment'; return }
-        var box = e.target.closest('details')
-        var input = box.querySelector('input[type=file]')
-        var file = input.files[0] || null
-        var amount = self.num(self.nd.amount, 100)
-        if (amount !== null && isNaN(amount)) { self.costErr = 'The amount is not a valid number'; return }
-        if (amount === null && !file) { self.costErr = 'Give the amount of the document, attach its file, or both'; return }
-        self.docSaving = true
-        self.costErr = null
-        self.api.addSankirtanOrderDocument(o.id, { kind: self.nd.kind, amount_cents: amount, date: self.nd.date, reference: self.nd.reference.trim(), note: self.nd.note }, file)
-          .then(function(r) {
-            input.value = ''
-            box.open = false
-            self.nd.amount = ''; self.nd.date = ''; self.nd.reference = ''; self.nd.note = ''; self.docRead = ''
-            self.docDone(r, 'Document added')
-          })
-          .catch(function(err) { self.docSaving = false; self.costErr = err.message || 'Failed to add the document' })
+        if (self.savedRate != null || !self.bbtrate) return
+        var rate = Number(self.bbtrate.toFixed(4))
+        self.api.setSankirtanOrderCosts(o.id, { usd_cad_rate: rate })
+          .then(function() { self.savedRate = rate })
+          .catch(function() {})
       }
-      this.attachDoc = function(o, d, e) {
-        var self = this, file = e.target.files[0]
-        if (!file || self.stale()) return
+      this.setEd = function(field, v) { this.ed[field] = v }
+      this.startEdit = function(d) {
+        this.docConfirm = 0
+        this.editId = d ? d.id : 0
+        if (!d) return
+        this.ed.amount = this.money(d.amount_cents)
+        this.ed.date = d.date || ''
+        this.ed.reference = d.reference || ''
+      }
+      this.saveEdit = function(o, d) {
+        var self = this
+        if (self.stale()) return
+        var amount = self.num(self.ed.amount, 100)
+        if (amount !== null && isNaN(amount)) { self.costErr = 'The amount is not a valid number'; return }
         self.costErr = null
-        self.api.attachSankirtanOrderDocument(o.id, d.id, file)
-          .then(function(r) { self.docDone(r, 'File attached') })
-          .catch(function(err) { self.costErr = err.message || 'Failed to attach the file' })
+        self.api.updateSankirtanOrderDocument(o.id, d.id, { amount_cents: amount, clear_amount: amount === null, date: self.ed.date, reference: self.ed.reference.trim() })
+          .then(function(r) { self.editId = 0; self.fillCosts(r); self.toast('Document saved', 'success') })
+          .catch(function(err) { self.costErr = err.message || 'Failed to save the document' })
       }
       this.openDoc = function(o, d) {
         var self = this
@@ -698,39 +656,8 @@
         if (self.docConfirm !== d.id) { self.docConfirm = d.id; return }
         self.costErr = null
         self.api.deleteSankirtanOrderDocument(o.id, d.id)
-          .then(function(r) { self.docDone(r, 'Document removed') })
+          .then(function(r) { self.docConfirm = 0; self.editId = 0; self.fillCosts(r); self.toast('Document removed', 'success') })
           .catch(function(err) { self.docConfirm = 0; self.costErr = err.message || 'Failed to remove the document' })
-      }
-      this.priceLines = function() {
-        return this.repLines.filter(function(l) { return l.books_received > 0 })
-      }
-      this.tickedCount = function() {
-        var self = this
-        return self.priceLines().filter(function(l) { return (self.px[l.book_id] || {}).on }).length
-      }
-      this.applyPrices = function(o) {
-        var self = this
-        if (self.pxSaving) return
-        var bad = false
-        var items = self.priceLines().filter(function(l) { return (self.px[l.book_id] || {}).on }).map(function(l) {
-          var p = self.px[l.book_id], it = { book_id: l.book_id }
-          var cost = self.num(p.cost, 100), retail = self.num(p.retail, 100)
-          if ((cost !== null && isNaN(cost)) || (retail !== null && isNaN(retail)) || (cost === null && retail === null)) bad = true
-          if (cost !== null) it.cost_cents = cost
-          if (retail !== null) it.retail_price_cents = retail
-          return it
-        })
-        if (bad) { self.costErr = 'Every ticked book needs a valid cost or retail price'; return }
-        self.pxSaving = true
-        self.costErr = null
-        self.api.applySankirtanOrderPrices(o.id, items)
-          .then(function(res) {
-            self.pxSaving = false
-            if (res && res.costs) self.fillCosts(res.costs)
-            self.toast('Prices updated for ' + items.length + ' book' + (items.length === 1 ? '' : 's'), 'success')
-            self.emit('reload')
-          })
-          .catch(function(e) { self.pxSaving = false; self.costErr = e.message || 'Failed to update the prices' })
       }
       this.orderBoxes = function(o) {
         return o.items.reduce(function(sum, it) { return sum + (o.status === 'completed' ? it.boxes_received : it.boxes_ordered) }, 0)

@@ -256,6 +256,20 @@
                 :onclick="closeEmailModal" :html="icon('close')"></button>
             </div>
             <form class="modal-body" :onsubmit.prevent="sendEmail()">
+              <!-- The score is always one whole calendar month -->
+              <div class="field">
+                <label>Month</label>
+                <div style="display:flex; align-items:center; gap:var(--s-sm)">
+                  <button type="button" class="btn btn-sm btn-icon btn-outline" aria-label="Previous month"
+                    :disabled="reportLoading || sending" :onclick="stepEmailMonth(-1)" :html="icon('chevron_left')"></button>
+                  <strong style="flex:1; text-align:center"
+                    :text="new Date(emailMonth + '-01T00:00:00').toLocaleDateString(undefined, { month:'long', year:'numeric' })"></strong>
+                  <button type="button" class="btn btn-sm btn-icon btn-outline" aria-label="Next month"
+                    :disabled="reportLoading || sending || emailMonth >= emailMonthMax" :onclick="stepEmailMonth(1)" :html="icon('chevron_right')"></button>
+                </div>
+                <div class="dim" style="font-size:var(--f-sm); margin-top:var(--s-xs)"
+                  :text="'From the 1st to the last day of the month' + (emailMonth >= emailMonthMax ? '. This month is not finished yet.' : '')"></div>
+              </div>
               <div class="field">
                 <label for="bbt-to">To</label>
                 <input id="bbt-to" type="email" required
@@ -603,6 +617,8 @@
 
       // BBT monthly score report — Excel export + emailed report (manager-only).
       this.showEmailModal = false
+      this.emailMonth = ''      // YYYY-MM, the one month the email covers
+      this.emailMonthMax = ''   // the current month; no later month can be sent
       this.report = null
       this.reportLoading = false
       this.sending = false
@@ -921,9 +937,33 @@
           .catch(function(e) { self.toast && self.toast(e.message || 'Failed to restore', 'error') })
           .finally(function() { self.restoring = false })
       }
+      // monthRange gives the first and last day of a YYYY-MM month.
+      this.monthRange = function(month) {
+        var p = month.split('-'), last = new Date(+p[0], +p[1], 0).getDate()
+        return { from: month + '-01', to: month + '-' + String(last).padStart(2, '0') }
+      }
+      this.shiftMonth = function(month, by) {
+        var p = month.split('-'), d = new Date(+p[0], +p[1] - 1 + by, 1)
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
+      }
+      // Opens on the month of the "from" filter, else on the last finished month.
       this.openEmailModal = function() {
+        var now = new Date()
+        this.emailMonthMax = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0')
+        var m = (this.filterFrom || '').slice(0, 7)
+        if (!/^\d{4}-\d{2}$/.test(m)) m = this.shiftMonth(this.emailMonthMax, -1)
+        if (m > this.emailMonthMax) m = this.emailMonthMax
+        this.showEmailModal = true
+        this.loadEmailMonth(m)
+      }
+      this.stepEmailMonth = function(by) {
+        var m = this.shiftMonth(this.emailMonth, by)
+        if (m <= this.emailMonthMax) this.loadEmailMonth(m)
+      }
+      this.loadEmailMonth = function(month) {
         var self = this
-        var r = self.reportRange()
+        self.emailMonth = month
+        var r = self.monthRange(month)
         self.emailTo = ''
         self.emailCc = ''
         self.emailSubject = ''
@@ -932,13 +972,13 @@
         self.emailErr = null
         self.report = null
         self.reportLoading = true
-        self.showEmailModal = true
         // Recipients and text come from goloka; a stale cached api.js lacks the helper.
         var defaults = self.api.getSankirtanReportEmailDefaults
           ? self.api.getSankirtanReportEmailDefaults(r.from, r.to)
           : Promise.reject(new Error('Please refresh the page to load the latest version'))
         Promise.all([self.api.getSankirtanReport(r.from, r.to), defaults])
           .then(function(res) {
+            if (self.emailMonth !== month) return
             var d = res[1] || {}
             self.report = res[0]
             self.emailTo = d.to || ''
@@ -949,6 +989,7 @@
             self.reportLoading = false
           })
           .catch(function(e) {
+            if (self.emailMonth !== month) return
             self.reportLoading = false
             self.emailErr = e.message || 'Failed to load report'
           })
@@ -958,7 +999,7 @@
         var self = this
         if (self.reportLoading || self.sending) return
         var cc = (self.emailCc || '').split(/[,\n]/).map(function(s) { return s.trim() }).filter(Boolean)
-        var r = self.reportRange()
+        var r = self.monthRange(self.emailMonth)
         self.sending = true
         self.emailErr = null
         self.api.sendSankirtanReportEmail({

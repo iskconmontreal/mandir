@@ -27,51 +27,39 @@ test.describe('e2e: order documents', () => {
     const card = page.locator('.order-list .card', { hasText: `Order #${order.id}` })
     await card.getByRole('button', { name: 'Costs' }).click()
 
-    const add = async (kind, amountLabel, amount, date, ref, file) => {
-      await card.getByText('Add an invoice or a receipt').click()
-      await card.getByLabel('What is it?').selectOption(kind)
-      await card.getByLabel(amountLabel, { exact: true }).fill(amount)
-      await card.getByLabel('Date on the document').fill(date)
-      await card.getByLabel('Invoice or receipt number').fill(ref)
-      if (file) await card.getByLabel('File (PDF or picture)').setInputFiles(file)
-      await card.getByRole('button', { name: 'Add document' }).click()
-      await expect(card.locator('.doc-list li', { hasText: ref })).toBeVisible({ timeout: 15_000 })
+    // Dropping a file on a card reads it and saves it (the read is stubbed: the sandbox has no Claude key).
+    let answer = { json: {} }
+    await page.route('**/api/sankirtan/order-documents/read', route => route.fulfill(answer))
+    const box = label => card.locator('.doc-card', { hasText: label })
+    const drop = async (label, name, json) => {
+      answer = { json }
+      await box(label).locator('input[type=file]').setInputFiles({ ...PDF, name })
+      await expect(box(label).locator('.doc-list li', { hasText: json.reference })).toBeVisible({ timeout: 15_000 })
     }
-    // Choosing the file fills the form from what goloka read (stubbed: the sandbox has no Claude key).
-    await page.route('**/api/sankirtan/order-documents/read', route => route.fulfill({ json: {
-      kind: 'customs', amount_cents: 11584, date: '2026-10-22', reference: '00055001-01', note: 'Brokerage fee' } }))
-    await card.getByText('Add an invoice or a receipt').click()
-    await card.getByLabel('File (PDF or picture)').setInputFiles({ ...PDF, name: '00055001-01.pdf' })
-    await expect(card.getByLabel('Total paid (CAD)', { exact: true })).toHaveValue('115.84', { timeout: 15_000 })
-    await expect(card.getByLabel('What is it?')).toHaveValue('customs')
-    await expect(card.getByLabel('Date on the document')).toHaveValue('2026-10-22')
-    await expect(card.locator('.doc-add')).toContainText('Check the figures against the paper')
-    if (SHOTS) await card.locator('.doc-add').screenshot({ path: `${SHOTS}/order-document-read.png` })
-    await card.getByRole('button', { name: 'Add document' }).click()
-    await expect(card.locator('.doc-list li', { hasText: '00055001-01' })).toContainText('Brokerage fee', { timeout: 15_000 })
-    await page.unroute('**/api/sankirtan/order-documents/read')
+    await drop('Customs clearance', '00055001-01.pdf', { kind: 'customs', amount_cents: 11584, date: '2026-10-22', reference: '00055001-01', note: 'Brokerage fee' })
+    await drop('BBT invoice', 'BBT invoice.pdf', { kind: 'bbt_invoice', amount_cents: 643670, date: '2026-09-16', reference: '20260824' })
+    await drop('Transportation', 'transport1.pdf', { kind: 'transport', amount_cents: 100000, date: '2026-10-07', reference: '1642-5541' })
 
-    await add('bbt_invoice', 'Total (USD)', '6436.70', '2026-09-16', '20260824', PDF)
-    await add('transport', 'Total paid (CAD)', '1000', '2026-10-07', '1642-5541')
-    await add('customs', 'Total paid (CAD)', '459.32', '2026-11-26', '00055001-02')
+    // A paper that could not be read is kept as proof and opens for typing.
+    answer = { status: 503, json: { error: 'no key' } }
+    await box('Customs clearance').locator('input[type=file]').setInputFiles({ ...PDF, name: 'report349534.pdf' })
+    const amount = box('Customs clearance').getByLabel('Total paid (CAD)').filter({ visible: true })
+    await amount.fill('459.32', { timeout: 15_000 })
+    await box('Customs clearance').getByLabel('Invoice or receipt number').filter({ visible: true }).fill('00055001-02')
+    await box('Customs clearance').getByRole('button', { name: 'Save' }).click()
 
-    // The totals follow the documents.
-    await expect(card.getByLabel('Invoice total (USD)')).toHaveValue('6436.70')
-    await expect(card.getByLabel('Transportation (CAD)')).toHaveValue('1000.00')
-    await expect(card.getByLabel('Other fees (CAD)')).toHaveValue('575.16')
-    await expect(card.locator('.doc-list li', { hasText: '20260824' })).toContainText('Open BBT invoice.pdf')
-
-    // A paper recorded without its file takes it afterwards.
-    const gst = card.locator('.doc-list li', { hasText: '00055001-02' })
-    await gst.locator('input[type=file]').setInputFiles({ ...PDF, name: 'report349534.pdf' })
-    await expect(gst).toContainText('Open report349534.pdf', { timeout: 15_000 })
+    // Each card totals its papers; the invoice also shows in CAD at today's rate.
+    await expect(box('Customs clearance').locator('.doc-total')).toHaveText('CA$575.16', { timeout: 15_000 })
+    await expect(box('Transportation').locator('.doc-total')).toHaveText('CA$1000.00')
+    await expect(box('BBT invoice').locator('.doc-total')).toHaveText('US$6436.70')
     if (SHOTS) await card.screenshot({ path: `${SHOTS}/order-documents.png` })
 
     // Removing one takes its amount back out.
-    const brokerage = card.locator('.doc-list li', { hasText: '00055001-01' })
-    await brokerage.getByRole('button', { name: 'Remove this document' }).click()
-    await brokerage.getByRole('button', { name: 'Remove this document' }).click()
-    await expect(card.getByLabel('Other fees (CAD)')).toHaveValue('459.32', { timeout: 15_000 })
+    await box('Customs clearance').getByRole('button', { name: 'Edit document 00055001-01' }).click()
+    const remove = box('Customs clearance').getByRole('button', { name: /remove/i }).filter({ visible: true })
+    await remove.click()
+    await remove.click()
+    await expect(box('Customs clearance').locator('.doc-total')).toHaveText('CA$459.32', { timeout: 15_000 })
 
     if (SHOTS) {
       await page.setViewportSize({ width: 390, height: 844 })
