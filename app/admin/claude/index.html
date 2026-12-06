@@ -19,6 +19,13 @@ preloads:
       <button class="btn btn-outline btn-sm" type="button" :onclick="copy(mcpUrl)">Copy</button>
     </div>
     <div class="mcp-code" :text="mcpUrl"></div>
+    <p class="dim mcp-note">For a Books key.</p>
+    <div :if="financeUrl" class="card-header">
+      <h3>Address for a Finance key</h3>
+      <button class="btn btn-outline btn-sm" type="button" :onclick="copy(financeUrl)">Copy</button>
+    </div>
+    <div :if="financeUrl" class="mcp-code" :text="financeUrl"></div>
+    <p :if="financeUrl" class="dim mcp-note">Give this one to the finance person's Claude, with a Finance key.</p>
   </div>
 
   <div class="card">
@@ -73,7 +80,7 @@ preloads:
     <div class="card-header"><h3>Connect the Claude web chat</h3></div>
     <ol class="mcp-steps">
       <li>In Claude, open <strong>Customize → Connectors → Add custom connector</strong>.</li>
-      <li>URL: the address above.</li>
+      <li>URL: the address above — the Finance one for a Finance key.</li>
       <li>Sign-in: <strong>API key</strong>, sent as <span class="mcp-inline">Authorization: Bearer</span>.</li>
       <li>Paste the key.</li>
     </ol>
@@ -182,6 +189,7 @@ preloads:
     loading: true,
     loadErr: null,
     mcpUrl: '',
+    financeUrl: '',
     accounts: [],
     tokens: [],
 
@@ -245,6 +253,7 @@ preloads:
       const acct = (kind, a = {}) => ({ kind, email: a.email || '', exists: !!a.exists, archived: !!a.archived, perms: a.permissions || [] })
       const fin = acct('finance', res.finance_account)
       s.mcpUrl = res.mcp_url || ''
+      s.financeUrl = res.finance_mcp_url || ''
       s.accounts = [acct('books', res.account), fin]
       s.tokens = (res.tokens || []).map(t => ({ ...t, _revoking: false, _kind: fin.email && t.account === fin.email ? 'finance' : 'books' }))
       s.loadErr = null
