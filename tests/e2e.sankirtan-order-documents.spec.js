@@ -54,6 +54,18 @@ test.describe('e2e: order documents', () => {
     await expect(box('BBT invoice').locator('.doc-total')).toHaveText('US$6436.70')
     if (SHOTS) await card.screenshot({ path: `${SHOTS}/order-documents.png` })
 
+    // The tile carries the same totals, and folds.
+    await expect(card.locator('.order-sum')).toContainText('BBT invoice US$6436.70')
+    await expect(card.locator('.order-sum')).toContainText('Transport CA$1000.00 · Customs CA$575.16')
+    await card.getByRole('button', { name: `Shorten order ${order.id}` }).click()
+    await expect(card.locator('.order-table')).toHaveCount(0)
+    await expect(card.locator('.order-costs')).toHaveCount(0)
+    if (SHOTS) await card.screenshot({ path: `${SHOTS}/order-folded.png` })
+    await card.getByRole('button', { name: `Expand order ${order.id}` }).click()
+    await expect(card.locator('.order-table')).toBeVisible()
+    await card.getByRole('button', { name: 'Costs' }).click()
+    await expect(card.locator('.doc-cards')).toBeVisible({ timeout: 15_000 })
+
     // Removing one takes its amount back out.
     await box('Customs clearance').getByRole('button', { name: 'Edit document 00055001-01' }).click()
     const remove = box('Customs clearance').getByRole('button', { name: /remove/i }).filter({ visible: true })

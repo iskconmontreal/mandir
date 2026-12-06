@@ -15,6 +15,9 @@
       .order-table .lang-row td { background: rgba(0,0,0,.03); font-weight: var(--f-wt-b); color: var(--c-text-dim); }
       .badge.badge-draft { background: #e5e7eb; color: #374151; }
       .badge.badge-active { background: #dbeafe; color: #1d4ed8; }
+      .order-head .btn-link.order-fold { min-width: var(--h-tap); min-height: var(--h-tap); font-size: var(--f-xl, var(--f-lg)); color: var(--c-text); }
+      .order-head .btn-link.order-fold:hover { color: var(--c-accent); }
+      .order-sum:empty { display: none; }
       .order-costs { margin-top: var(--s-md); padding-top: var(--s-md); border-top: 1px solid var(--c-border); }
       .order-costs h4 { margin: 0 0 var(--s-sm); font-size: var(--f-md); }
       .order-costs h4 + p { margin: 0 0 var(--s-sm); font-size: var(--f-sm); }
@@ -110,16 +113,20 @@
             <!-- Draft / active: full editable card -->
             <div :if="o.status === 'draft' || o.status === 'active'">
               <div class="order-head">
+<button type="button" class="btn-link order-fold" :aria-expanded="isOpen(o) ? 'true' : 'false'" :aria-label="(isOpen(o) ? 'Shorten order ' : 'Expand order ') + o.id"
+                  :onclick="e => toggleOpen(o, e)" :text="isOpen(o) ? '▾' : '▸'"></button>
                 <h3 style="margin:0" :text="'Order #' + o.id"></h3>
                 <span class="badge" :class="statusCls(o.status)" :text="o.status"></span>
                 <span class="dim" style="font-size:var(--f-sm)" :text="fmtDate(o.created_at)"></span>
                 <span :if="o.items.length" class="dim" style="font-size:var(--f-sm)" :text="checkedLabel(o)"></span>
                 <button :if="checkedCount(o)" type="button" class="btn-link" style="font-size:var(--f-sm)"
                   :onclick="clearChecks(o)">Reset ticks</button>
+                <span class="dim order-sum" style="font-size:var(--f-sm)"
+                  :text="[o.invoice_usd_cents != null ? 'BBT invoice ' + usd(o.invoice_usd_cents) + ((o.usd_cad_rate || bbtrate) ? ' = ' + cad(Math.round(o.invoice_usd_cents * (o.usd_cad_rate || bbtrate))) : '') : '', o.transport_cad_cents ? 'Transport ' + cad(o.transport_cad_cents) : '', o.other_fees_cad_cents ? 'Customs ' + cad(o.other_fees_cad_cents) : ''].filter(Boolean).join(' · ')"></span>
                 <span class="order-actions">
                   <button :if="o.items.length" type="button" class="btn btn-outline btn-sm" :onclick="exportOrder(o)">Export Excel</button>
                   <button :if="o.items.length" type="button" class="btn btn-outline btn-sm"
-                    :aria-expanded="costId === o.id ? 'true' : 'false'" :onclick="toggleCosts(o)">Costs</button>
+                    :aria-expanded="costId === o.id ? 'true' : 'false'" :onclick="e => toggleCosts(o, e)">Costs</button>
                   <button :if="o.status === 'draft' && o.items.length" type="button" class="btn btn-primary btn-sm"
                     :class="{'btn-loading': o._saving}" :onclick="setStatus(o, 'active')">Activate</button>
                   <button :if="o.status === 'active' && !o._receiving" type="button" class="btn btn-primary btn-sm"
@@ -139,11 +146,11 @@
                 </span>
               </div>
 
-              <p :if="!o.items.length" class="dim" style="font-size:var(--f-sm); margin:var(--s-sm) 0 0">
+              <p :if="!o.items.length && isOpen(o)" class="dim" style="font-size:var(--f-sm); margin:var(--s-sm) 0 0">
                 Empty draft — tick books in the Catalog tab.
               </p>
 
-              <table :if="o.items.length && !o._receiving" class="order-table">
+              <table :if="o.items.length && !o._receiving && isOpen(o)" class="order-table">
                 <thead><tr><th title="Tick when checked against the invoice">✓</th><th>Title</th><th>Cover</th><th>Stock</th><th>Boxes</th><th></th></tr></thead>
                 <tbody :each="g in langGroups(o)">
                   <tr class="lang-row"><td colspan="6" :text="g.lang"></td></tr>
@@ -174,15 +181,19 @@
 
             <!-- Completed / cancelled: compact history row -->
             <div :if="o.status === 'completed' || o.status === 'cancelled'" class="order-head">
+              <button type="button" class="btn-link order-fold" :aria-expanded="isOpen(o) ? 'true' : 'false'" :aria-label="(isOpen(o) ? 'Shorten order ' : 'Expand order ') + o.id"
+                :onclick="e => toggleOpen(o, e)" :text="isOpen(o) ? '▾' : '▸'"></button>
               <strong :text="'Order #' + o.id"></strong>
               <span class="badge" :class="statusCls(o.status)" :text="o.status"></span>
               <span class="dim" style="font-size:var(--f-sm)" :text="fmtDate(o.updated_at)"></span>
               <span class="dim" style="font-size:var(--f-sm)"
                 :text="o.items.length + ' title' + (o.items.length === 1 ? '' : 's') + ' · ' + orderBoxes(o) + ' boxes' + (o.status === 'completed' ? ' · ' + orderBooks(o) + ' books added' : '')"></span>
+              <span class="dim order-sum" style="font-size:var(--f-sm)"
+                :text="[o.invoice_usd_cents != null ? 'BBT invoice ' + usd(o.invoice_usd_cents) + ((o.usd_cad_rate || bbtrate) ? ' = ' + cad(Math.round(o.invoice_usd_cents * (o.usd_cad_rate || bbtrate))) : '') : '', o.transport_cad_cents ? 'Transport ' + cad(o.transport_cad_cents) : '', o.other_fees_cad_cents ? 'Customs ' + cad(o.other_fees_cad_cents) : ''].filter(Boolean).join(' · ')"></span>
               <span class="order-actions">
                 <button type="button" class="btn btn-outline btn-sm" :onclick="exportOrder(o)">Export Excel</button>
                 <button :if="o.status === 'completed'" type="button" class="btn btn-outline btn-sm"
-                  :aria-expanded="costId === o.id ? 'true' : 'false'" :onclick="toggleCosts(o)">Costs</button>
+                  :aria-expanded="costId === o.id ? 'true' : 'false'" :onclick="e => toggleCosts(o, e)">Costs</button>
                 <button :if="o.status === 'completed' && !o._receiving" type="button" class="btn btn-outline btn-sm"
                   :onclick="startReceive(o)">Edit</button>
                 <button :if="o.status === 'cancelled'" type="button" class="btn btn-outline btn-sm"
@@ -306,7 +317,7 @@
                   <button type="button" class="btn btn-primary btn-sm" :hidden="repStatus !== 'completed' || feePct() == null" :aria-busy="pxSaving ? 'true' : null"
                     :onclick="applyCosts(o)" :text="pxConfirm ? 'Tap again to replace the cost prices in the catalog' : 'Update cost prices in the catalog'"></button>
                   <span class="dim" style="font-size:var(--f-xs)" :hidden="repStatus !== 'completed' || feePct() == null">Press it when all the papers are in. Retail prices do not change.</span>
-                  <button type="button" class="btn-link" style="margin-left:auto" :onclick="closeCosts()">Close</button>
+                  <button type="button" class="btn-link" style="margin-left:auto" :onclick="closeCosts(o)">Close</button>
                 </div>
               </div>
             </div>
@@ -450,7 +461,7 @@
             self.clearChecks(o)
             self.toast(o.status === 'completed' ? 'Order corrected — stock adjusted' : 'Order completed — stock updated', 'success')
             self.emit('reload')
-            if (self.api.getSankirtanOrderCosts) { self.costId = o.id; self.loadCosts(o.id) }
+            if (self.api.getSankirtanOrderCosts) { self.costId = o.id; self.setOpen(o, true); self.loadCosts(o.id) }
           })
           .catch(function(e) { o._saving = false; self.toast(e.message || 'Failed to complete order', 'error') })
       }
@@ -487,6 +498,14 @@
         self.tot.customs = r.other_fees_cad_cents || null
         self.docs = r.documents || []
         self.repLines = r.lines || []
+        // The order's tile shows the same totals.
+        var o = (self.orders || []).find(function(x) { return x.id === r.order_id })
+        if (o) {
+          o.invoice_usd_cents = r.invoice_usd_cents
+          o.transport_cad_cents = r.transport_cad_cents
+          o.other_fees_cad_cents = r.other_fees_cad_cents
+          o.usd_cad_rate = r.usd_cad_rate
+        }
         self.repStatus = r.status || ''
         self.goodsUsd = r.invoice_usd_cents || r.lines_usd_cents || null
         self.pxConfirm = false
@@ -518,16 +537,48 @@
           })
           .catch(function(e) { self.pxSaving = false; self.pxConfirm = false; self.costErr = e.message || 'Failed to update the cost prices' })
       }
-      this.loadCosts = function(id) {
+      this.loadCosts = function(id, card) {
         var self = this
         self.costLoading = true
         self.costErr = null
         self.api.getSankirtanOrderCosts(id)
-          .then(function(r) { if (self.costId === id) { self.fillCosts(r); self.fillFromBBT(id, r) } self.costLoading = false })
-          .catch(function(e) { self.costLoading = false; self.costErr = e.message || 'Failed to load the costs' })
+          .then(function(r) {
+            self.costLoading = false
+            if (self.costId !== id) return
+            self.fillCosts(r)
+            self.fillFromBBT(id, r)
+            if (r.invoice_usd_cents != null) self.keepRate({ id: id })
+            self.reveal(card)
+          })
+          .catch(function(e) { self.costLoading = false; self.costErr = e.message || 'Failed to load the costs'; self.reveal(card) })
       }
-      this.toggleCosts = function(o) {
-        if (this.costId === o.id) { this.costId = 0; return }
+      // The panel can open below the screen: bring it into view.
+      this.reveal = function(card) {
+        setTimeout(function() {
+          var el = card && card.isConnected && card.querySelector('.order-costs')
+          if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+        }, 50)
+      }
+      // Tiles fold: draft and active orders start open, the others short.
+      this.open = {}
+      this.isOpen = function(o) {
+        var v = this.open['o' + o.id]
+        return v === undefined ? (o.status === 'draft' || o.status === 'active') : v
+      }
+      this.setOpen = function(o, on) {
+        var m = {}, old = this.open
+        Object.keys(old).forEach(function(k) { m[k] = old[k] })
+        m['o' + o.id] = on
+        this.open = m
+      }
+      this.toggleOpen = function(o, e) {
+        var on = !this.isOpen(o)
+        this.setOpen(o, on)
+        if (!on) { o._receiving = false; if (this.costId === o.id) this.costId = 0 }
+        else if (o.status === 'completed' && this.costId !== o.id) this.toggleCosts(o, e)
+      }
+      this.toggleCosts = function(o, e) {
+        if (this.costId === o.id) { this.closeCosts(o); return }
         if (!this.api.getSankirtanOrderCosts) { this.toast('A newer version of Mandir is available — please hard-refresh the page', 'error'); return }
         this.docs = []
         this.docConfirm = 0
@@ -535,9 +586,13 @@
         this.repLines = []
         this.pxSaving = false
         this.costId = o.id
-        this.loadCosts(o.id)
+        if (!this.isOpen(o)) this.setOpen(o, true)
+        this.loadCosts(o.id, e && e.target && e.target.closest ? e.target.closest('.card') : null)
       }
-      this.closeCosts = function() { this.costId = 0 }
+      this.closeCosts = function(o) {
+        this.costId = 0
+        if (o && o.status !== 'draft' && o.status !== 'active') this.setOpen(o, false)
+      }
       this.setCost = function(field, v) {
         this.cf[field] = v
         var n = this.num(v)
@@ -622,7 +677,11 @@
         if (self.savedRate != null || !self.bbtrate) return
         var rate = Number(self.bbtrate.toFixed(4))
         self.api.setSankirtanOrderCosts(o.id, { usd_cad_rate: rate })
-          .then(function() { self.savedRate = rate })
+          .then(function() {
+            self.savedRate = rate
+            var tile = (self.orders || []).find(function(x) { return x.id === o.id })
+            if (tile) tile.usd_cad_rate = rate
+          })
           .catch(function() {})
       }
       this.setEd = function(field, v) { this.ed[field] = v }
