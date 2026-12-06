@@ -122,7 +122,7 @@
                 <button :if="checkedCount(o)" type="button" class="btn-link" style="font-size:var(--f-sm)"
                   :onclick="clearChecks(o)">Reset ticks</button>
                 <span class="dim order-sum" style="font-size:var(--f-sm)"
-                  :text="[o.invoice_usd_cents != null ? 'BBT invoice ' + usd(o.invoice_usd_cents) + ((o.usd_cad_rate || bbtrate) ? ' = ' + cad(Math.round(o.invoice_usd_cents * (o.usd_cad_rate || bbtrate))) : '') : '', o.transport_cad_cents ? 'Transport ' + cad(o.transport_cad_cents) : '', o.other_fees_cad_cents ? 'Customs ' + cad(o.other_fees_cad_cents) : ''].filter(Boolean).join(' · ')"></span>
+                  :text="[o.invoice_usd_cents != null ? 'BBT invoice ' + usd(o.invoice_usd_cents) + ((o.usd_cad_rate || bbtrate) ? ' = ' + cad(Math.round(o.invoice_usd_cents * (o.usd_cad_rate || bbtrate))) : '') : '', o.transport_cad_cents ? 'Transport ' + cad(o.transport_cad_cents) + ((o.doc_companies || {}).transport ? ' (' + o.doc_companies.transport + ')' : '') : '', o.other_fees_cad_cents ? 'Customs ' + cad(o.other_fees_cad_cents) + ((o.doc_companies || {}).customs ? ' (' + o.doc_companies.customs + ')' : '') : ''].filter(Boolean).join(' · ')"></span>
                 <span class="order-actions">
                   <button :if="o.items.length" type="button" class="btn btn-outline btn-sm" :onclick="exportOrder(o)">Export Excel</button>
                   <button :if="o.items.length" type="button" class="btn btn-outline btn-sm"
@@ -189,7 +189,7 @@
               <span class="dim" style="font-size:var(--f-sm)"
                 :text="o.items.length + ' title' + (o.items.length === 1 ? '' : 's') + ' · ' + orderBoxes(o) + ' boxes' + (o.status === 'completed' ? ' · ' + orderBooks(o) + ' books added' : '')"></span>
               <span class="dim order-sum" style="font-size:var(--f-sm)"
-                :text="[o.invoice_usd_cents != null ? 'BBT invoice ' + usd(o.invoice_usd_cents) + ((o.usd_cad_rate || bbtrate) ? ' = ' + cad(Math.round(o.invoice_usd_cents * (o.usd_cad_rate || bbtrate))) : '') : '', o.transport_cad_cents ? 'Transport ' + cad(o.transport_cad_cents) : '', o.other_fees_cad_cents ? 'Customs ' + cad(o.other_fees_cad_cents) : ''].filter(Boolean).join(' · ')"></span>
+                :text="[o.invoice_usd_cents != null ? 'BBT invoice ' + usd(o.invoice_usd_cents) + ((o.usd_cad_rate || bbtrate) ? ' = ' + cad(Math.round(o.invoice_usd_cents * (o.usd_cad_rate || bbtrate))) : '') : '', o.transport_cad_cents ? 'Transport ' + cad(o.transport_cad_cents) + ((o.doc_companies || {}).transport ? ' (' + o.doc_companies.transport + ')' : '') : '', o.other_fees_cad_cents ? 'Customs ' + cad(o.other_fees_cad_cents) + ((o.doc_companies || {}).customs ? ' (' + o.doc_companies.customs + ')' : '') : ''].filter(Boolean).join(' · ')"></span>
               <span class="order-actions">
                 <button type="button" class="btn btn-outline btn-sm" :onclick="exportOrder(o)">Export Excel</button>
                 <button :if="o.status === 'completed'" type="button" class="btn btn-outline btn-sm"
@@ -507,6 +507,11 @@
           o.transport_cad_cents = r.transport_cad_cents
           o.other_fees_cad_cents = r.other_fees_cad_cents
           o.usd_cad_rate = r.usd_cad_rate
+          var by = {}
+          ;(r.documents || []).forEach(function(d) {
+            if (d.company && (by[d.kind] || '').split(', ').indexOf(d.company) < 0) by[d.kind] = by[d.kind] ? by[d.kind] + ', ' + d.company : d.company
+          })
+          o.doc_companies = by
         }
         self.repStatus = r.status || ''
         self.goodsUsd = r.invoice_usd_cents || r.lines_usd_cents || null

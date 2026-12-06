@@ -39,7 +39,7 @@ test.describe('e2e: order documents', () => {
     }
     await drop('Customs clearance', '00055001-01.pdf', { kind: 'customs', amount_cents: 11584, date: '2026-10-22', reference: '00055001-01', note: 'Brokerage fee' })
     await drop('BBT invoice', 'BBT invoice.pdf', { kind: 'bbt_invoice', amount_cents: 643670, date: '2026-09-16', reference: '20260824' })
-    await drop('Transportation', 'transport1.png', { kind: 'transport', amount_cents: 100000, date: '2026-10-07', reference: '1642-5541' })
+    await drop('Transportation', 'transport1.png', { kind: 'transport', amount_cents: 100000, date: '2026-10-07', reference: '1642-5541', company: 'Livingston International' })
 
     // A paper that could not be read is kept as proof and opens for typing.
     answer = { status: 503, json: { error: 'no key' } }
@@ -65,7 +65,11 @@ test.describe('e2e: order documents', () => {
 
     // The tile carries the same totals, and folds.
     await expect(card.locator('.order-sum')).toContainText('BBT invoice US$6436.70')
-    await expect(card.locator('.order-sum')).toContainText('Transport CA$1000.00 · Customs CA$575.16')
+    await expect(card.locator('.order-sum')).toContainText('Transport CA$1000.00 (Livingston International) · Customs CA$575.16')
+    // …also straight from the orders list, before the Costs panel is opened.
+    await page.reload()
+    await expect(card.locator('.order-sum')).toContainText('Transport CA$1000.00 (Livingston International)', { timeout: 15_000 })
+    await card.getByRole('button', { name: 'Costs' }).click()
     await card.getByRole('button', { name: `Shorten order ${order.id}` }).click()
     await expect(card.locator('.order-table')).toHaveCount(0)
     await expect(card.locator('.order-costs')).toHaveCount(0)
