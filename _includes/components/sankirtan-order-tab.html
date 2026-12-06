@@ -25,10 +25,22 @@
       .cost-table label { display: flex; align-items: flex-start; gap: var(--s-sm); cursor: pointer; }
       .cost-sub { display: block; font-size: var(--f-xs); color: var(--c-text-dim); }
       .cost-warn { color: var(--c-warn-amber, var(--c-warn)); font-size: var(--f-sm); margin: var(--s-sm) 0 0; padding-left: var(--s-lg); }
+      .doc-list { list-style: none; margin: 0 0 var(--s-sm); padding: 0; }
+      .doc-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-xs) var(--s-md); padding: var(--s-sm) 0; border-bottom: 1px solid var(--c-border); font-size: var(--f-sm); }
+      .doc-list .doc-kind { font-weight: var(--f-wt-b); min-width: 9rem; }
+      .doc-list .doc-amount { font-weight: var(--f-wt-b); }
+      .doc-list .doc-actions { margin-left: auto; display: inline-flex; gap: var(--s-md); }
+      .doc-list .doc-actions .btn-link { color: var(--c-accent); font-weight: var(--f-wt); font-size: var(--f-sm); }
+      .doc-add { margin-bottom: var(--s-lg); }
+      .doc-add summary { cursor: pointer; color: var(--c-accent); font-size: var(--f-sm); }
+      .doc-add .form-row { margin-top: var(--s-sm); }
       .cost-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-sm); margin-top: var(--s-md); }
       @media (max-width: 48rem) {
         .cost-table input[type=text] { width: 100%; }
         .cost-foot .btn { flex: 1 1 auto; }
+        .doc-list .doc-kind { min-width: 100%; }
+        .doc-list .doc-actions { margin-left: 0; width: 100%; }
+        .doc-list .btn-link { min-height: var(--h-tap); }
         .order-head .order-actions { margin-left: 0; width: 100%; flex-wrap: wrap; gap: var(--s-sm); }
         .order-actions > .btn { flex: 1 1 auto; }
         .order-actions > span { display: inline-flex; flex: 1 1 auto; align-items: center; gap: var(--s-sm); }
@@ -210,6 +222,57 @@
               <div :hidden="!costLoading" class="dim">Loading…</div>
               <div :hidden="!costErr" class="login-error" :text="costErr"></div>
               <div :hidden="costLoading">
+                <p class="dim" style="font-size:var(--f-sm); margin:0 0 var(--s-sm)">Record each paper with its amount and attach the file as proof: the BBT invoice, the transportation receipts, the customs clearance bills. The totals below follow.</p>
+                <ul class="doc-list" :hidden="!docs.length">
+                  <li :each="d in docs">
+                    <span class="doc-kind" :text="({ bbt_invoice: 'BBT invoice', transport: 'Transportation', customs: 'Customs clearance' })[d.kind]"></span>
+                    <span class="doc-amount" :text="d.amount_cents == null ? 'Proof only' : (d.currency === 'USD' ? usd(d.amount_cents) : cad(d.amount_cents))"></span>
+                    <span class="dim" :text="[d.date, d.reference ? 'No. ' + d.reference : '', d.note].filter(Boolean).join(' · ')"></span>
+                    <span class="doc-actions">
+                      <button type="button" class="btn-link" :hidden="!d.filename" :onclick="openDoc(o, d)" :text="'Open ' + d.filename"></button>
+                      <label class="btn-link" :hidden="!!d.filename" style="cursor:pointer">Attach the file
+                        <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" hidden :onchange="e => attachDoc(o, d, e)">
+                      </label>
+                      <button type="button" class="btn-link" style="color:var(--c-err)" :aria-label="'Remove this document'" :onclick="removeDoc(o, d)"
+                        :text="docConfirm === d.id ? 'Tap again to remove' : 'Remove'"></button>
+                    </span>
+                  </li>
+                </ul>
+                <details class="doc-add">
+                  <summary>Add an invoice or a receipt</summary>
+                  <div class="field" style="margin-top:var(--s-sm)">
+                    <label :for="'od-file-' + o.id">File (PDF or picture)</label>
+                    <input :id="'od-file-' + o.id" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" :onchange="e => readDoc(e)">
+                    <span class="cost-sub" role="status" :text="({ reading: 'Reading the document…', done: 'Filled in from the document. Check the figures against the paper before adding.', partial: 'Only part of it could be read. Complete the figures from the paper.', failed: docReadErr })[docRead] || 'Choose the file first: the figures below fill in by themselves.'"></span>
+                  </div>
+                  <div class="form-row">
+                    <div class="field">
+                      <label :for="'od-kind-' + o.id">What is it?</label>
+                      <select :id="'od-kind-' + o.id" :onchange="e => setNd('kind', e.target.value)">
+                        <option value="bbt_invoice">BBT invoice</option>
+                        <option value="transport">Transportation</option>
+                        <option value="customs">Customs clearance</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label :for="'od-amt-' + o.id" :text="nd.kind === 'bbt_invoice' ? 'Total (USD)' : 'Total paid (CAD)'"></label>
+                      <input :id="'od-amt-' + o.id" type="text" inputmode="decimal" placeholder="0.00"
+                        :value="nd.amount" :oninput="e => setNd('amount', e.target.value)">
+                    </div>
+                    <div class="field">
+                      <label :for="'od-date-' + o.id">Date on the document</label>
+                      <input :id="'od-date-' + o.id" type="date" :value="nd.date" :oninput="e => setNd('date', e.target.value)">
+                    </div>
+                    <div class="field">
+                      <label :for="'od-ref-' + o.id">Invoice or receipt number</label>
+                      <input :id="'od-ref-' + o.id" type="text" maxlength="100" :value="nd.reference" :oninput="e => setNd('reference', e.target.value)">
+                    </div>
+                  </div>
+                  <p class="dim" style="font-size:var(--f-xs); margin:var(--s-sm) 0"
+                    :text="({ bbt_invoice: 'On the BBT invoice: TOTAL AMOUNT on the last page (not Paid today or Balance due), ORDER DATE, and Invoice # at the top right.', transport: 'On the carrier’s receipt: Amount paid, Date paid and Receipt #.', customs: 'On the broker’s bill: TOTAL CAD at the bottom, the date and invoice number at the top right. Add the brokerage bill and the “GST to CARM” bill as two documents.' })[nd.kind]"></p>
+                  <button type="button" class="btn btn-outline btn-sm" :aria-busy="docSaving ? 'true' : null" :onclick="e => addDoc(o, e)">Add document</button>
+                </details>
+
                 <div class="form-row">
                   <div class="field">
                     <label :for="'oc-inv-' + o.id">Invoice total (USD)</label>
@@ -476,6 +539,7 @@
         self.cf.other = r.other_fees_cad_cents ? self.money(r.other_fees_cad_cents) : ''
         self.cl = cl
         self.px = px
+        self.docs = r.documents || []
         self.repLines = r.lines || []
         self.repWarnings = (r.warnings || []).filter(function(w) { return !/:\s*$/.test(w) })
         self.repShare = r.share_method || ''
@@ -494,6 +558,9 @@
       this.toggleCosts = function(o) {
         if (this.costId === o.id) { this.costId = 0; return }
         if (!this.api.getSankirtanOrderCosts) { this.toast('A newer version of Mandir is available — please hard-refresh the page', 'error'); return }
+        this.docs = []
+        this.docConfirm = 0
+        this.docSaving = false
         this.repLines = []
         this.repWarnings = []
         this.costSaving = false
@@ -547,6 +614,92 @@
         self.api.setSankirtanOrderCosts(o.id, body)
           .then(function(r) { self.costSaving = false; self.fillCosts(r); self.toast(done, 'success') })
           .catch(function(e) { self.costSaving = false; self.costErr = e.message || 'Failed to save the costs' })
+      }
+      // ── Documents: invoice, receipts and bills, with the file as proof ──
+      this.docs = []
+      this.docSaving = false
+      this.docConfirm = 0
+      this.nd = { kind: 'bbt_invoice', amount: '', date: '', reference: '', note: '' }
+      this.setNd = function(field, v) { this.nd[field] = v }
+      // Choosing a file asks goloka to read it; the answer only pre-fills the form.
+      this.docRead = ''
+      this.docReadErr = ''
+      this.readDoc = function(e) {
+        var self = this, file = e.target.files[0]
+        var select = e.target.closest('details').querySelector('select')
+        self.docRead = ''
+        if (!file || !self.api.readSankirtanOrderDocument) return
+        self.docRead = 'reading'
+        self.api.readSankirtanOrderDocument(file)
+          .then(function(r) {
+            if (e.target.files[0] !== file) return
+            if (r.kind) { self.nd.kind = r.kind; select.value = r.kind }
+            self.nd.amount = r.amount_cents == null ? '' : self.money(r.amount_cents)
+            self.nd.date = r.date || ''
+            self.nd.reference = r.reference || ''
+            self.nd.note = r.note || ''
+            self.docRead = r.kind && r.amount_cents != null && r.date ? 'done' : 'partial'
+          })
+          .catch(function(err) {
+            if (e.target.files[0] !== file) return
+            self.docReadErr = err.message || 'The document could not be read automatically — type the figures by hand'
+            self.docRead = 'failed'
+          })
+      }
+      this.stale = function() {
+        if (this.api.addSankirtanOrderDocument) return false
+        this.toast('A newer version of Mandir is available — please hard-refresh the page', 'error')
+        return true
+      }
+      this.docDone = function(r, msg) {
+        this.docSaving = false
+        this.docConfirm = 0
+        this.fillCosts(r)
+        this.toast(msg, 'success')
+      }
+      this.addDoc = function(o, e) {
+        var self = this
+        if (self.docSaving || self.stale()) return
+        if (self.docRead === 'reading') { self.costErr = 'The document is still being read — one moment'; return }
+        var box = e.target.closest('details')
+        var input = box.querySelector('input[type=file]')
+        var file = input.files[0] || null
+        var amount = self.num(self.nd.amount, 100)
+        if (amount !== null && isNaN(amount)) { self.costErr = 'The amount is not a valid number'; return }
+        if (amount === null && !file) { self.costErr = 'Give the amount of the document, attach its file, or both'; return }
+        self.docSaving = true
+        self.costErr = null
+        self.api.addSankirtanOrderDocument(o.id, { kind: self.nd.kind, amount_cents: amount, date: self.nd.date, reference: self.nd.reference.trim(), note: self.nd.note }, file)
+          .then(function(r) {
+            input.value = ''
+            box.open = false
+            self.nd.amount = ''; self.nd.date = ''; self.nd.reference = ''; self.nd.note = ''; self.docRead = ''
+            self.docDone(r, 'Document added')
+          })
+          .catch(function(err) { self.docSaving = false; self.costErr = err.message || 'Failed to add the document' })
+      }
+      this.attachDoc = function(o, d, e) {
+        var self = this, file = e.target.files[0]
+        if (!file || self.stale()) return
+        self.costErr = null
+        self.api.attachSankirtanOrderDocument(o.id, d.id, file)
+          .then(function(r) { self.docDone(r, 'File attached') })
+          .catch(function(err) { self.costErr = err.message || 'Failed to attach the file' })
+      }
+      this.openDoc = function(o, d) {
+        var self = this
+        if (self.stale()) return
+        self.api.openSankirtanOrderDocument(o.id, d.id)
+          .catch(function(err) { self.toast(err.message || 'Could not open the file', 'error') })
+      }
+      this.removeDoc = function(o, d) {
+        var self = this
+        if (self.stale()) return
+        if (self.docConfirm !== d.id) { self.docConfirm = d.id; return }
+        self.costErr = null
+        self.api.deleteSankirtanOrderDocument(o.id, d.id)
+          .then(function(r) { self.docDone(r, 'Document removed') })
+          .catch(function(err) { self.docConfirm = 0; self.costErr = err.message || 'Failed to remove the document' })
       }
       this.priceLines = function() {
         return this.repLines.filter(function(l) { return l.books_received > 0 })
