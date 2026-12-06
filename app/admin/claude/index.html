@@ -26,13 +26,16 @@ preloads:
       <h3>What Claude may do</h3>
       <a :if="can('roles:update')" class="btn btn-outline btn-sm" href="{{ '/app/admin/roles/' | relative_url }}">Change in Roles</a>
     </div>
-    <p :if="!account.exists" class="dim mcp-note">The “Claude MCP” account is created with the first key.</p>
-    <p :if="account.archived" class="mcp-warn">The “Claude MCP” account is archived, so its keys do not work.</p>
-    <p :if="account.exists && !perms.length" class="dim mcp-note">Nothing yet — give the Claude role some permissions.</p>
-    <div :if="perms.length" class="mcp-perms">
-      <span :each="p in perms" class="badge" :text="fmtCat(p.split(':')[0]) + ' · ' + (p.split(':')[1] || '')"></span>
+    <div :each="a in accounts" class="mcp-account">
+      <h4 :text="{ books: 'Books keys — full Sankirtan tools', finance: 'Finance keys — read-only reports' }[a.kind]"></h4>
+      <p :if="!a.exists" class="dim mcp-note" :text="'This account is created with the first ' + a.kind + ' key.'"></p>
+      <p :if="a.archived" class="mcp-warn">This account is archived, so its keys do not work.</p>
+      <p :if="a.exists && !a.perms.length" class="dim mcp-note">Nothing yet — give its role some permissions.</p>
+      <div :if="a.perms.length" class="mcp-perms">
+        <span :each="p in a.perms" class="badge" :text="fmtCat(p.split(':')[0]) + ' · ' + (p.split(':')[1] || '')"></span>
+      </div>
+      <p :if="a.exists" class="dim mcp-note" :text="'These keys act as ' + a.email + '.'"></p>
     </div>
-    <p :if="account.exists" class="dim mcp-note" :text="'Every key acts as ' + account.email + '.'"></p>
   </div>
 
   <div class="card">
@@ -43,11 +46,12 @@ preloads:
     <p :if="!tokens.length" class="dim mcp-note">No keys yet.</p>
     <table :if="tokens.length" class="table-cards mcp-keys">
       <thead>
-        <tr><th>Label</th><th>Created</th><th>Last used</th><th>Status</th><th></th></tr>
+        <tr><th>Label</th><th>Access</th><th>Created</th><th>Last used</th><th>Status</th><th></th></tr>
       </thead>
       <tbody>
         <tr :each="t in tokens">
           <td :text="t.label || 'Unnamed key'"></td>
+          <td data-label="Access" :text="{ books: 'Books', finance: 'Finance' }[t._kind]"></td>
           <td data-label="Created" :text="fmtDate(t.created_at)"></td>
           <td data-label="Last used" :text="t.last_used_at ? fmtTime(t.last_used_at) : 'Never'"></td>
           <td data-label="Status">
@@ -93,6 +97,18 @@ preloads:
           :value="newLabel" :change="v => newLabel = v">
       </div>
       <p class="dim mcp-note">Name who or what will use it, so you know which key to revoke later.</p>
+      <div class="field">
+        <label id="mcp-kind-label">Access</label>
+        <div class="seg-group" role="group" aria-labelledby="mcp-kind-label">
+          <button type="button" class="seg mcp-seg" :class="{'seg-active': newKind === 'books'}"
+            :aria-pressed="newKind === 'books'" :onclick="setKind('books')">Books</button>
+          <button type="button" class="seg mcp-seg" :class="{'seg-active': newKind === 'finance'}"
+            :aria-pressed="newKind === 'finance'" :onclick="setKind('finance')">Finance</button>
+        </div>
+      </div>
+      <p class="dim mcp-note" :text="newKind === 'finance'
+        ? 'Read-only: Claude can open the two Sankirtan finance reports and nothing else.'
+        : 'Full Sankirtan tools: Claude can read and change what the books account is allowed to.'"></p>
       <div :hidden="!createErr" class="login-error" :text="createErr"></div>
       <button type="submit" class="btn btn-primary" :class="{'btn-loading': creating}" :disabled="creating">Create key</button>
     </form>
@@ -108,7 +124,7 @@ preloads:
     <div class="modal-body">
       <p class="mcp-warn">This key cannot be shown again. Anyone holding it can act as Claude in goloka — treat it like a password.</p>
       <div class="field">
-        <label :text="'Key — ' + newKey.label"></label>
+        <label :text="{ books: 'Books key', finance: 'Finance key' }[newKey.kind] + ' — ' + newKey.label"></label>
         <div class="mcp-code" :text="newKey.token"></div>
       </div>
       <button class="btn btn-primary" type="button" :onclick="copy(newKey.token)">Copy key</button>
@@ -139,6 +155,11 @@ preloads:
     border: 1px solid var(--c-warn-border);
     color: var(--c-warn-text);
   }
+  .mcp-account + .mcp-account { margin-top: var(--s-md); padding-top: var(--s-md); border-top: 1px solid var(--c-border); }
+  .mcp-account h4 { margin: 0 0 var(--s-sm); font-size: var(--f-sm); }
+  .seg-group .mcp-seg { font: inherit; font-size: var(--f-sm); background: none; border-width: 0 1px 0 0; border-style: solid; border-color: var(--c-border); color: inherit; }
+  .seg-group .mcp-seg:last-child { border-right: none; }
+  .seg-group .mcp-seg.seg-active { background: var(--c-accent); color: var(--c-white); }
   .mcp-perms { display: flex; flex-wrap: wrap; gap: var(--s-xs); }
   .mcp-keys { width: 100%; font-size: var(--f-sm); }
   .mcp-act { text-align: right; }
@@ -161,12 +182,12 @@ preloads:
     loading: true,
     loadErr: null,
     mcpUrl: '',
-    account: { email: '', exists: false, archived: false },
-    perms: [],
+    accounts: [],
     tokens: [],
 
     showCreate: false,
     newLabel: '',
+    newKind: 'books',
     creating: false,
     createErr: null,
     newKey: null,
@@ -181,7 +202,8 @@ preloads:
         .catch(() => toast('Could not copy — select the text and copy it by hand'))
     },
 
-    openCreate() { s.newLabel = ''; s.createErr = null; s.creating = false; s.showCreate = true },
+    setKind(k) { s.newKind = k },
+    openCreate() { s.newLabel = ''; s.newKind = 'books'; s.createErr = null; s.creating = false; s.showCreate = true },
     closeCreate() { if (!s.creating) s.showCreate = false },
 
     async create() {
@@ -189,10 +211,12 @@ preloads:
       s.creating = true
       s.createErr = null
       try {
-        const res = await api.createMcpToken(s.newLabel.trim())
+        const kind = s.newKind
+        // api.post, not the helper: a cached api.js would drop `account`
+        const res = await api.post('/api/mcp/tokens', { label: s.newLabel.trim(), account: kind })
         s.creating = false
         s.showCreate = false
-        s.newKey = { label: res.label, token: res.token }
+        s.newKey = { label: res.label, token: res.token, kind }
         load()
       } catch (e) {
         s.creating = false
@@ -218,11 +242,11 @@ preloads:
   async function load() {
     try {
       const res = await api.getMcpTokens()
-      const a = res.account || {}
+      const acct = (kind, a = {}) => ({ kind, email: a.email || '', exists: !!a.exists, archived: !!a.archived, perms: a.permissions || [] })
+      const fin = acct('finance', res.finance_account)
       s.mcpUrl = res.mcp_url || ''
-      s.account = { email: a.email || '', exists: !!a.exists, archived: !!a.archived }
-      s.perms = a.permissions || []
-      s.tokens = (res.tokens || []).map(t => ({ ...t, _revoking: false }))
+      s.accounts = [acct('books', res.account), fin]
+      s.tokens = (res.tokens || []).map(t => ({ ...t, _revoking: false, _kind: fin.email && t.account === fin.email ? 'finance' : 'books' }))
       s.loadErr = null
     } catch (e) {
       s.loadErr = e.message || 'Failed to load'
