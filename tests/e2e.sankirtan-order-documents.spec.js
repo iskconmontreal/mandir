@@ -4,6 +4,7 @@ import { test, loginAsReal, API } from './e2e.fixtures.js'
 // Requires goloka's order documents routes.
 
 const SHOTS = process.env.ORDER_SHOTS || ''
+const PNG = { name: 'transport1.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }
 const PDF = { name: 'BBT invoice.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n') }
 
 test.describe('e2e: order documents', () => {
@@ -33,12 +34,12 @@ test.describe('e2e: order documents', () => {
     const box = label => card.locator('.doc-card', { hasText: label })
     const drop = async (label, name, json) => {
       answer = { json }
-      await box(label).locator('input[type=file]').setInputFiles({ ...PDF, name })
+      await box(label).locator('input[type=file]').setInputFiles(name.endsWith('.png') ? PNG : { ...PDF, name })
       await expect(box(label).locator('.doc-list li', { hasText: json.reference })).toBeVisible({ timeout: 15_000 })
     }
     await drop('Customs clearance', '00055001-01.pdf', { kind: 'customs', amount_cents: 11584, date: '2026-10-22', reference: '00055001-01', note: 'Brokerage fee' })
     await drop('BBT invoice', 'BBT invoice.pdf', { kind: 'bbt_invoice', amount_cents: 643670, date: '2026-09-16', reference: '20260824' })
-    await drop('Transportation', 'transport1.pdf', { kind: 'transport', amount_cents: 100000, date: '2026-10-07', reference: '1642-5541' })
+    await drop('Transportation', 'transport1.png', { kind: 'transport', amount_cents: 100000, date: '2026-10-07', reference: '1642-5541' })
 
     // A paper that could not be read is kept as proof and opens for typing.
     answer = { status: 503, json: { error: 'no key' } }
@@ -53,6 +54,14 @@ test.describe('e2e: order documents', () => {
     await expect(box('Transportation').locator('.doc-total')).toHaveText('CA$1000.00')
     await expect(box('BBT invoice').locator('.doc-total')).toHaveText('US$6436.70')
     if (SHOTS) await card.screenshot({ path: `${SHOTS}/order-documents.png` })
+
+    // Open shows the attached file in a new tab (a picture: headless Chrome downloads PDFs instead).
+    const [tab] = await Promise.all([
+      page.waitForEvent('popup'),
+      box('Transportation').getByRole('button', { name: 'Open transport1.png' }).click(),
+    ])
+    await expect.poll(() => tab.url(), { timeout: 15_000 }).toMatch(/^blob:/)
+    await tab.close()
 
     // The tile carries the same totals, and folds.
     await expect(card.locator('.order-sum')).toContainText('BBT invoice US$6436.70')

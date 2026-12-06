@@ -560,16 +560,16 @@
         }, 50)
       }
       // Tiles fold: draft and active orders start open, the others short.
-      this.open = {}
+      this.folds = {}  // not `open`: that name would replace window.open
       this.isOpen = function(o) {
-        var v = this.open['o' + o.id]
+        var v = this.folds['o' + o.id]
         return v === undefined ? (o.status === 'draft' || o.status === 'active') : v
       }
       this.setOpen = function(o, on) {
-        var m = {}, old = this.open
+        var m = {}, old = this.folds
         Object.keys(old).forEach(function(k) { m[k] = old[k] })
         m['o' + o.id] = on
-        this.open = m
+        this.folds = m
       }
       this.toggleOpen = function(o, e) {
         var on = !this.isOpen(o)

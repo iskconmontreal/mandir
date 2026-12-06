@@ -54,7 +54,7 @@
           :onclick="toggle(d)">
           <div style="display:flex; align-items:center; gap:var(--s-md); flex-wrap:wrap">
             <span :html="icon('chevron_right')" style="flex-shrink:0; transition:transform .15s"
-              :style="{transform: open[d.ref] ? 'rotate(90deg)' : 'none'}"></span>
+              :style="{transform: shown[d.ref] ? 'rotate(90deg)' : 'none'}"></span>
             <input :if="view === 'send'" type="checkbox" style="flex-shrink:0"
               :checked="!!selected[d.ref]" :onclick.stop="toggleSelect(d)" title="Include in the email to the temple">
             <div style="flex:1; min-width:9rem; display:flex; flex-direction:column">
@@ -70,7 +70,7 @@
             <span style="font-weight:var(--f-wt-b); min-width:5rem; text-align:right" :text="'$' + fmtAmt(d.amount_cents)"></span>
           </div>
 
-          <div :if="open[d.ref]" style="margin-top:var(--s-md); padding-top:var(--s-md); border-top:1px solid var(--c-border); cursor:default"
+          <div :if="shown[d.ref]" style="margin-top:var(--s-md); padding-top:var(--s-md); border-top:1px solid var(--c-border); cursor:default"
             :onclick.stop="0">
             <div :if="!d.donor_name && !d.donor_email" class="dim" style="font-size:var(--f-sm)">Anonymous — no tax receipt asked, no details collected.</div>
             <div :each="f in fields(d)" style="display:flex; gap:var(--s-md); font-size:var(--f-sm); padding:2px 0">
@@ -133,7 +133,7 @@
     <script>
       // fmtAmt, icon, api, toast injected via setupProcessor
       this.view = 'all'       // all | verify | send | sent
-      this.open = {}
+      this.shown = {}  // not `open`: that name would replace window.open
       this.selected = {}
       this.busy = {}
       this.amounts = {}       // ref → amount typed before "Money received"
@@ -157,7 +157,7 @@
         else next[ref] = true
         this[key] = next
       }
-      this.toggle = function(d) { this.flip('open', d.ref) }
+      this.toggle = function(d) { this.flip('shown', d.ref) }
       this.toggleSelect = function(d) { this.flip('selected', d.ref); this.confirming = false }
       this.selectedRows = function() { var self = this; return self.rows().filter(function(d) { return self.selected[d.ref] }) }
       this.selectedCount = function() { return this.selectedRows().length }
