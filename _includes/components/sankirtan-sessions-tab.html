@@ -6,6 +6,35 @@
 
         <div :if="error" class="login-error" :text="error"></div>
 
+        <!-- Sponsored books: paid for by sponsors, given out through sessions ticked "Sponsored" -->
+        <div :hidden="!sponsoredLoaded" style="margin-bottom:var(--s-lg)">
+          <div style="display:flex; align-items:center; gap:var(--s-sm) var(--s-md); flex-wrap:wrap">
+            <span>
+              <span style="font-weight:var(--f-wt-b)">Sponsored books:</span>
+              <span :text="sponsored.sponsored_books + ' sponsored · ' + sponsored.given_out + ' given out · ' + sponsored.left + ' left'"></span>
+              <span class="dim" style="font-size:var(--f-sm); margin-left:var(--s-xs)"
+                :text="filterFrom && filterTo ? fmtDay(filterFrom + 'T00:00:00') + ' – ' + fmtDay(filterTo + 'T00:00:00')
+                  : filterFrom ? 'From ' + fmtDay(filterFrom + 'T00:00:00')
+                  : filterTo ? 'Until ' + fmtDay(filterTo + 'T00:00:00') : 'All time'"></span>
+            </span>
+            <button :if="canmanage" type="button" class="btn btn-outline btn-sm"
+              :onclick="openSponsorModal()">+ Sponsor paid</button>
+          </div>
+          <details :hidden="!sponsored.entries.length" style="margin-top:var(--s-xs)">
+            <summary class="dim" style="cursor:pointer; font-size:var(--f-sm)">History</summary>
+            <div :each="en in sponsored.entries"
+              style="display:flex; align-items:baseline; gap:var(--s-xs) var(--s-md); flex-wrap:wrap; font-size:var(--f-sm);
+                     padding:var(--s-xs) 0; border-bottom:1px solid var(--c-border)">
+              <span class="dim" style="min-width:5rem" :text="fmtDay(en.occurred_on + 'T00:00:00')"></span>
+              <span style="font-weight:var(--f-wt-b)" :text="'+' + en.delta"></span>
+              <span style="flex:1; min-width:8rem" :text="en.note"></span>
+              <span class="dim" :text="(en.created_by || '').split('@')[0]"></span>
+              <button :if="canmanage" type="button" class="btn-link" style="color:var(--c-err)"
+                :onclick="deleteSponsorEntry(en)">Delete</button>
+            </div>
+          </details>
+        </div>
+
         <!-- Filter bar -->
         <div class="filter-bar" style="margin-bottom:var(--s-lg)">
           <div class="seg-group" title="Where the sale was made">
@@ -18,11 +47,11 @@
           <input type="date" title="From date"
             style="width:auto"
             :value="filterFrom"
-            :change="v => filterFrom = v">
+            :change="v => { filterFrom = v; loadSponsored() }">
           <input type="date" title="To date"
             style="width:auto"
             :value="filterTo"
-            :change="v => filterTo = v">
+            :change="v => { filterTo = v; loadSponsored() }">
           <input type="text" placeholder="Distributor name…"
             style="flex:1; min-width:10rem"
             :value="filterWho"
@@ -32,7 +61,7 @@
             :value="filterLocation"
             :oninput="e => filterLocation = e.target.value">
           <button :if="filterFrom || filterTo || filterWho || filterLocation || filterChannel" type="button" class="btn btn-outline btn-sm"
-            :onclick="filterFrom='', filterTo='', filterWho='', filterLocation='', filterChannel=''">Clear</button>
+            :onclick="filterFrom='', filterTo='', filterWho='', filterLocation='', filterChannel='', loadSponsored()">Clear</button>
           <label :if="canmanage" style="display:inline-flex; align-items:center; gap:var(--s-xs); font-size:var(--f-sm); cursor:pointer"
             title="Select every session matching the current filters">
             <input type="checkbox" :checked="allVisibleSelected()" :onchange="toggleSelectAll()">
@@ -83,6 +112,7 @@
                 title="Include in export">
               <div style="flex:1; min-width:8rem; display:flex; flex-direction:column">
                 <span style="font-weight:var(--f-wt-b)" :text="sess.distributor_name || 'Unknown'"></span>
+                <span :if="sess.sponsored"><span class="badge cat-green">Sponsored</span></span>
                 <span :if="sess.location && !isWeb(sess)" class="dim" style="font-size:var(--f-sm)" :text="sess.location"></span>
                 <span :if="sess.note && !isWeb(sess)" class="dim" style="font-size:var(--f-sm); font-style:italic" :text="sess.note"></span>
                 <span :if="isWeb(sess)" style="display:flex; align-items:center; gap:var(--s-xs); flex-wrap:wrap; font-size:var(--f-sm)">
@@ -178,6 +208,12 @@
                 <button :if="!isWeb(sess)" type="button" class="btn btn-outline btn-sm"
                   title="Open a new event for this day and place, ready for photos"
                   :onclick.stop="emit('createevent', { date: (sess.occurred_at || '').slice(0, 10), place: sess.location || '' })">Create event</button>
+                <label style="display:inline-flex; align-items:center; gap:var(--s-xs); font-size:var(--f-sm); cursor:pointer"
+                  title="These books were given out thanks to sponsors">
+                  <input type="checkbox" :checked="!!sess.sponsored"
+                    :onchange="e => setSponsored(sess, e.target.checked, e.target)">
+                  <span>Sponsored</span>
+                </label>
                 <span :if="!sess._confirm">
                   <button type="button" class="btn btn-outline btn-sm" style="color:var(--c-err)"
                     :onclick.stop="sess._confirm = true">Delete</button>
@@ -388,11 +424,54 @@
                   :value="editForm.note" :change="v => editForm.note = v"></textarea>
               </div>
 
+              <label style="display:flex; align-items:center; gap:var(--s-xs); margin-bottom:var(--s-md); cursor:pointer">
+                <input type="checkbox" :checked="editSponsored"
+                  :onchange="e => editSponsored = e.target.checked">
+                Sponsored: these books were given out thanks to sponsors
+              </label>
+
               <div :if="editErr" class="login-error" :text="editErr"></div>
               <button type="submit" class="btn btn-primary"
                 :aria-busy="savingEdit ? 'true' : null" :disabled="savingEdit"
                 :text="savingEdit ? 'Saving…' : 'Save'"></button>
               <p class="dim" style="font-size:var(--f-sm); margin-top:var(--s-xs)">Points and costs are recalculated from the current catalog; stock is adjusted by the difference.</p>
+            </form>
+          </div>
+        </div>
+
+        <!-- Sponsor paid: adds sponsored books (manager-only) -->
+        <div :if="showSponsorModal" class="modal-overlay"
+          :onpointerdown="e => { _downOnBackdrop = (e.target === e.currentTarget) }"
+          :onclick="e => { if (_downOnBackdrop && e.target === e.currentTarget) closeSponsorModal() }"
+          :onkeydown.esc.document="closeSponsorModal()">
+          <div class="modal">
+            <div class="modal-header">
+              <h2>Sponsor paid</h2>
+              <button class="modal-close" type="button" aria-label="Close"
+                :onclick="closeSponsorModal" :html="icon('close')"></button>
+            </div>
+            <form class="modal-body" :onsubmit.prevent="saveSponsor()">
+              <div class="form-row">
+                <div class="field">
+                  <label for="sp-books">Number of books</label>
+                  <input id="sp-books" type="text" inputmode="numeric" required
+                    :value="sponsorBooks" :oninput="e => sponsorBooks = e.target.value">
+                </div>
+                <div class="field">
+                  <label for="sp-date">Date</label>
+                  <input id="sp-date" type="date" required
+                    :value="sponsorDate" :onchange="e => sponsorDate = e.target.value">
+                </div>
+              </div>
+              <div class="field">
+                <label for="sp-note">Note (optional)</label>
+                <input id="sp-note" type="text" maxlength="500" placeholder="Who sponsored, or why"
+                  :value="sponsorNote" :oninput="e => sponsorNote = e.target.value">
+              </div>
+              <div :hidden="!sponsorErr" class="login-error" :text="sponsorErr"></div>
+              <button type="submit" class="btn btn-primary"
+                :disabled="savingSponsor" :text="savingSponsor ? 'Saving…' : 'Add'"></button>
+              <p class="dim" style="font-size:var(--f-sm); margin-top:var(--s-xs)">Enter the money as a normal session with a payment and no books.</p>
             </form>
           </div>
         </div>
@@ -418,6 +497,83 @@
       this.editErr = null
       this.distributors = []
       this.distributorsLoaded = false
+      this.editSponsored = false
+
+      // Sponsored books: counter, history of sponsor entries, and the per-session tick.
+      this.sponsored = { sponsored_books: 0, given_out: 0, left: 0, entries: [] }
+      this.sponsoredLoaded = false
+      this.showSponsorModal = false
+      this.sponsorBooks = '24'
+      this.sponsorNote = ''
+      this.sponsorDate = ''
+      this.sponsorErr = ''
+      this.savingSponsor = false
+      this.loadSponsored = function() {
+        var self = this
+        // Follows the tab's date filter; a late answer for an older filter is dropped.
+        var qs = new URLSearchParams()
+        if (self.filterFrom) qs.set('from', self.filterFrom)
+        if (self.filterTo) qs.set('to', self.filterTo)
+        var key = qs.toString()
+        self._sponsoredKey = key
+        self.api.get('/api/sankirtan/sponsored' + (key ? '?' + key : '')).then(function(r) {
+          if (self._sponsoredKey !== key) return
+          self.sponsored = { sponsored_books: r.sponsored_books || 0, given_out: r.given_out || 0, left: r.left || 0, entries: r.entries || [] }
+          self.sponsoredLoaded = true
+        }).catch(function() {})
+      }
+      // Deferred: reading state inside onpropchange would run in the parent's effect.
+      this.onpropchange = function(k, v) {
+        if (k === 'active' && v) queueMicrotask(() => this.loadSponsored())
+      }
+      this.openSponsorModal = function() {
+        var now = new Date()
+        var pad = function(n) { return String(n).padStart(2, '0') }
+        this.sponsorBooks = '24'
+        this.sponsorNote = ''
+        this.sponsorDate = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate())
+        this.sponsorErr = ''
+        this.savingSponsor = false
+        this.showSponsorModal = true
+      }
+      this.closeSponsorModal = function() {
+        this.savingSponsor = false
+        this.showSponsorModal = false
+      }
+      this.saveSponsor = function() {
+        var self = this
+        var n = Number(self.sponsorBooks)
+        if (!Number.isInteger(n) || n <= 0) { self.sponsorErr = 'Enter a number of books above 0'; return }
+        self.savingSponsor = true
+        self.sponsorErr = ''
+        self.api.post('/api/sankirtan/sponsored', { books: n, note: self.sponsorNote.trim(), occurred_on: self.sponsorDate })
+          .then(function() {
+            self.closeSponsorModal()
+            self.toast && self.toast(n + ' sponsored book' + (n === 1 ? '' : 's') + ' added', 'success')
+            self.loadSponsored()
+          })
+          .catch(function(e) { self.savingSponsor = false; self.sponsorErr = e.message || 'Could not save' })
+      }
+      this.deleteSponsorEntry = function(en) {
+        var self = this
+        if (!confirm('Remove this entry of ' + en.delta + ' sponsored books?')) return
+        self.api.del('/api/sankirtan/sponsored/' + en.id)
+          .then(function() { self.toast && self.toast('Entry removed', 'success'); self.loadSponsored() })
+          .catch(function(e) { self.toast && self.toast(e.message || 'Could not remove the entry', 'error') })
+      }
+      // The tick has its own endpoint; the full session edit leaves it alone.
+      this.setSponsored = function(sess, on, box) {
+        var self = this
+        return self.api.put('/api/sankirtan/sessions/' + sess.id + '/sponsored', { sponsored: on })
+          .then(function(res) {
+            sess.sponsored = !!(res && res.sponsored)
+            self.loadSponsored()
+          })
+          .catch(function(e) {
+            if (box) box.checked = !!sess.sponsored
+            self.toast && self.toast(e.message || 'Could not update the session', 'error')
+          })
+      }
 
       // BBT monthly score report — Excel export + emailed report (manager-only).
       this.showEmailModal = false
@@ -504,6 +660,7 @@
           books: (sess.books || []).map(function(b) { return { book_id: b.book_id, qty: b.qty } }),
           payments: (sess.payments || []).map(function(p) { return { method: p.method, amount: (p.amount_cents / 100).toFixed(2) } })
         }
+        this.editSponsored = !!sess.sponsored
         this.editErr = null
         this.savingEdit = false
         this.showEditModal = true
@@ -553,8 +710,12 @@
           payments: payments
         })
           .then(function() {
+            if (self.editSponsored !== !!self.editSession.sponsored) return self.setSponsored(self.editSession, self.editSponsored)
+          })
+          .then(function() {
             self.toast && self.toast('Session updated', 'success')
             self.closeEditModal()
+            self.loadSponsored()
             self.emit('reload')
           })
           .catch(function(e) { self.editErr = e.message || 'Failed to update session' })
@@ -568,6 +729,7 @@
             var msg = 'Session deleted'
             if (res.stock_restored) msg += ', stock restored for ' + res.stock_restored + ' book line' + (res.stock_restored === 1 ? '' : 's')
             self.toast && self.toast(msg, 'success')
+            self.loadSponsored()
             self.emit('reload')
           })
           .catch(function(e) { self.toast && self.toast(e.message || 'Failed to delete session', 'error') })
