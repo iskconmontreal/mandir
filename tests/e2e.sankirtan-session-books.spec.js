@@ -2,13 +2,13 @@ import { expect } from '@playwright/test'
 import { test, loginAsReal } from './e2e.fixtures.js'
 
 const BOOKS = [
-  { id: 1, title: 'Bhagavad-gita', category: 'hard', language: 'English', points_per_unit: 2, active: true },
-  { id: 2, title: 'Bhagavad-gita', category: 'soft', language: 'French', points_per_unit: 2, active: true },
-  { id: 3, title: 'Beyond Birth and Death', category: 'soft', language: 'French', points_per_unit: 0.25, active: true },
-  { id: 4, title: 'A Second Chance', category: 'soft', language: 'English', points_per_unit: 0.25, active: true },
+  { id: 1, title: 'Bhagavad-gita', category: 'H', language: 'English', points_per_unit: 2, active: true },
+  { id: 2, title: 'Bhagavad-gita', category: 'S', language: 'French', points_per_unit: 2, active: true },
+  { id: 3, title: 'Beyond Birth and Death', category: 'S', language: 'French', points_per_unit: 0.25, active: true },
+  { id: 4, title: 'A Second Chance', category: 'S', language: 'English', points_per_unit: 0.25, active: true },
 ]
 
-test('edit session: language and title narrow the book list', async ({ page }) => {
+test('edit session: type in a book row to find a title', async ({ page }) => {
   await loginAsReal(page, 'admin')
   await page.route('**/api/sankirtan/books', route => route.fulfill({ json: BOOKS }))
   await page.route('**/api/sankirtan/sessions?*', route => route.fulfill({ json: [{
@@ -22,20 +22,30 @@ test('edit session: language and title narrow the book list', async ({ page }) =
   await card.click()
   await card.getByRole('button', { name: 'Edit', exact: true }).click()
   await page.locator('.modal').waitFor()
+  const inputs = page.locator('.modal .se-book-input')
+  // The book already on the session shows its full label.
+  await expect(inputs.nth(0)).toHaveValue('Bhagavad-gita · Hard cover · English · 2 pt')
+
+  // Add book opens the new row's list, ready to type.
   await page.getByRole('button', { name: 'Add book' }).click()
+  const list = page.locator('.modal .autocomplete-list:visible')
+  await expect(list.locator('.autocomplete-item')).toHaveCount(4)
 
-  const picked = page.locator('.modal select').nth(2)
-  const fresh = page.locator('.modal select').nth(3)
-  await expect(fresh.locator('option')).toHaveCount(5)
-
-  await page.selectOption('#se-book-lang', 'French')
-  await expect(fresh.locator('option')).toHaveCount(3)
-  // The book already on the session stays listed and selected.
-  await expect(picked).toHaveValue('1')
-
-  await page.getByPlaceholder('Find a title…').fill('gita')
-  await expect(fresh.locator('option')).toHaveCount(2)
-  await fresh.selectOption('2')
-  await expect(fresh).toHaveValue('2')
+  await inputs.nth(1).pressSequentially('french')
+  await expect(list.locator('.autocomplete-item')).toHaveCount(2)
+  await inputs.nth(1).pressSequentially(' gita')
+  await expect(list.locator('.autocomplete-item')).toHaveCount(1)
+  await expect(list.locator('.autocomplete-item')).toHaveClass(/active/)
   await page.screenshot({ path: process.env.SHOT || 'test-results/session-books.png' })
+
+  // Enter picks the highlighted book without submitting the form.
+  await inputs.nth(1).press('Enter')
+  await expect(page.locator('.modal')).toBeVisible()
+  await expect(inputs.nth(1)).toHaveValue('Bhagavad-gita · Soft cover · French · 2 pt')
+  await expect(list).toHaveCount(0)
+
+  // Clicking a book in the list picks it too.
+  await inputs.nth(0).click()
+  await list.locator('.autocomplete-item', { hasText: 'A Second Chance' }).click()
+  await expect(inputs.nth(0)).toHaveValue('A Second Chance · Soft cover · English · 0.25 pt')
 })

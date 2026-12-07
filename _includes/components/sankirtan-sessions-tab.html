@@ -404,33 +404,33 @@
               </div>
 
               <div class="field">
-                <label for="se-book-lang">Books</label>
-                <div style="display:flex; gap:var(--s-sm); margin-bottom:var(--s-sm)">
-                  <select id="se-book-lang" aria-label="Language of the books listed" style="flex:1"
-                    :onchange="e => editLang = e.target.value">
-                    <option value="" :selected="!editLang">All languages</option>
-                    <option :each="l in editLanguages()" :value="l" :text="l" :selected="l === editLang"></option>
-                  </select>
-                  <input type="search" aria-label="Find a book by title" placeholder="Find a title…" style="flex:1"
-                    :value="editFind" :oninput="e => editFind = e.target.value">
-                </div>
+                <label>Books</label>
                 <div :each="(row, i) in editForm.books"
-                  style="display:flex; gap:var(--s-sm); align-items:center; margin-bottom:var(--s-xs)">
-                  <select style="flex:1"
-                    :value="String(row.book_id || '')"
-                    :change="v => row.book_id = parseInt(v) || 0">
-                    <option value="">Select a book…</option>
-                    <option :each="b in editBookOptions(row)" :value="String(b.id)" :selected="b.id === row.book_id"
-                      :text="[b.title, coverLabel(b.category), b.language, b.exclude_from_bbt ? 'not scored' : (b.points_per_unit || 0) + ' pt'].filter(Boolean).join(' · ')"></option>
-                  </select>
-                  <input type="text" inputmode="numeric" style="width:4.5rem" placeholder="Qty"
+                  style="display:flex; gap:var(--s-sm); align-items:flex-start; margin-bottom:var(--s-xs)">
+                  <div class="autocomplete" style="flex:1; min-width:0">
+                    <input class="se-book-input" type="text" role="combobox" autocomplete="off" aria-label="Book"
+                      placeholder="Type a title or a language…"
+                      :value="pickRow === i ? pickText : bookLabelById(row.book_id)"
+                      :onfocus="e => filterPicker(i, '')"
+                      :oninput="e => filterPicker(i, e.target.value)"
+                      :onkeydown="e => pickKey(e, i)"
+                      :onblur="e => closePicker()">
+                    <div class="autocomplete-list" :hidden="pickRow !== i">
+                      <div class="autocomplete-item" :each="b in (pickRow === i ? pickHits : [])"
+                        :class="{active: b.id === pickActiveId}"
+                        :onmousedown="e => { e.preventDefault(); queueMicrotask(() => pickBook(i, b.id)) }"
+                        :text="bookLabel(b)"></div>
+                      <div class="autocomplete-group-label" :hidden="pickHits.length > 0">No book matches</div>
+                    </div>
+                  </div>
+                  <input type="text" inputmode="numeric" style="width:4.5rem" placeholder="Qty" aria-label="Quantity"
                     :value="row.qty || ''"
                     :oninput="e => row.qty = parseInt(e.target.value) || 0">
-                  <button type="button" class="btn-link" style="color:var(--c-err)"
+                  <button type="button" class="btn-link" style="color:var(--c-err); align-self:center" aria-label="Remove book"
                     :onclick="editForm.books.splice(i, 1)">✕</button>
                 </div>
                 <button type="button" class="btn btn-outline btn-sm"
-                  :onclick="editForm.books.push({book_id: 0, qty: 1})">Add book</button>
+                  :onclick="addEditBook()">Add book</button>
               </div>
 
               <div class="field">
@@ -526,8 +526,10 @@
       this.editForm = { distributor_id:0, distributor_name:'', occurred_at:'', location:'', note:'', books:[], payments:[] }
       this.savingEdit = false
       this.editErr = null
-      this.editLang = ''
-      this.editFind = ''
+      this.pickRow = -1
+      this.pickText = ''
+      this.pickHits = []
+      this.pickActiveId = 0
       this.distributors = []
       this.distributorsLoaded = false
 
@@ -715,7 +717,7 @@
         }
         this.editErr = null
         this.savingEdit = false
-        this.editFind = ''
+        this.pickRow = -1
         this.showEditModal = true
       }
       this.closeEditModal = function() {
@@ -723,28 +725,61 @@
         this.editSession = null
         this.savingEdit = false
       }
-      this.editBookOptions = function(row) {
-        var all = this.books || []
-        var lang = this.editLang, find = (this.editFind || '').trim().toLowerCase()
-        var list = all.filter(function(b) {
-          return b.active !== false && (!lang || b.language === lang) &&
-            (!find || (b.title || '').toLowerCase().indexOf(find) >= 0)
+      this.bookLabel = function(b) {
+        return [b.title, this.coverLabel(b.category), b.language,
+          b.exclude_from_bbt ? 'not scored' : (b.points_per_unit || 0) + ' pt'].filter(Boolean).join(' · ')
+      }
+      this.bookLabelById = function(id) {
+        var b = id && (this.books || []).find(function(x) { return x.id === id })
+        return b ? this.bookLabel(b) : ''
+      }
+      // Every typed word must appear in the label, so "gita french" works.
+      this.filterPicker = function(i, text) {
+        var self = this
+        var words = (text || '').toLowerCase().split(/\s+/).filter(Boolean)
+        var list = (self.books || []).filter(function(b) {
+          if (b.active === false) return false
+          var label = self.bookLabel(b).toLowerCase()
+          return words.every(function(w) { return label.indexOf(w) >= 0 })
         })
-        if (row.book_id && !list.some(function(b) { return b.id === row.book_id })) {
-          var cur = all.find(function(b) { return b.id === row.book_id })
-          if (cur) list = [cur].concat(list)
-        }
         // Same title, different formats sit next to each other.
-        return list.slice().sort(function(a, b) {
+        list.sort(function(a, b) {
           return (a.title || '').localeCompare(b.title || '') ||
             (a.language || '').localeCompare(b.language || '') ||
             (a.category || '').localeCompare(b.category || '')
         })
+        self.pickText = text || ''
+        self.pickHits = list
+        self.pickActiveId = list.length ? list[0].id : 0
+        self.pickRow = i
       }
-      this.editLanguages = function() {
-        var seen = {}
-        ;(this.books || []).forEach(function(b) { if (b.active !== false && b.language) seen[b.language] = 1 })
-        return Object.keys(seen).sort()
+      this.closePicker = function() {
+        this.pickRow = -1
+      }
+      this.pickBook = function(i, id) {
+        var row = this.editForm.books[i]
+        if (row) row.book_id = id
+        this.pickRow = -1
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
+      }
+      this.pickKey = function(e, i) {
+        if (this.pickRow !== i) return
+        var hits = this.pickHits, n = hits.length, id = this.pickActiveId
+        var at = hits.findIndex(function(b) { return b.id === id })
+        if (e.key === 'ArrowDown') { e.preventDefault(); if (n) this.pickActiveId = hits[(at + 1) % n].id }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); if (n) this.pickActiveId = hits[(at + n - 1) % n].id }
+        else if (e.key === 'Enter') {
+          e.preventDefault()
+          if (at >= 0) this.pickBook(i, id)
+        } else if (e.key === 'Escape') { e.stopPropagation(); e.target.blur() }
+      }
+      // The new row opens ready to type.
+      this.addEditBook = function() {
+        this.editForm.books.push({ book_id: 0, qty: 1 })
+        setTimeout(function() {
+          var inputs = document.querySelectorAll('.se-book-input')
+          if (inputs.length) inputs[inputs.length - 1].focus()
+        }, 0)
       }
       this.editTotal = function() {
         var sum = (this.editForm.payments || []).reduce(function(acc, p) { return acc + (parseFloat(p.amount) || 0) }, 0)
