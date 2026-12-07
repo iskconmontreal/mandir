@@ -136,7 +136,7 @@
               <span class="stat-ok" style="font-size:var(--f-sm); font-weight:var(--f-wt-b)"
                 :text="'$' + fmtAmt(sess.collected_cents)"></span>
               <span class="badge" :each="p in (sess.payments || [])"
-                :text="p.method + ' · $' + fmtAmt(p.amount_cents)"></span>
+                :text="(p.detail || p.method) + ' · $' + fmtAmt(p.amount_cents)"></span>
             </div>
 
             <!-- Expanded books list -->
@@ -441,14 +441,20 @@
                     :value="row.method" :change="v => row.method = v">
                     <option :each="m in PAYMENT_METHODS" :value="m" :text="m"></option>
                   </select>
+                  <input type="text" maxlength="40" style="flex:1" list="sk-other-kinds" placeholder="What was it? e.g. PayPal"
+                    aria-label="What the Other payment was" :hidden="row.method !== 'Other'"
+                    :value="row.detail" :oninput="e => row.detail = e.target.value">
                   <input type="text" inputmode="decimal" style="width:6rem" placeholder="0.00"
                     :value="row.amount"
                     :oninput="e => row.amount = e.target.value">
                   <button type="button" class="btn-link" style="color:var(--c-err)"
                     :onclick="editForm.payments.splice(i, 1)">✕</button>
                 </div>
+                <datalist id="sk-other-kinds">
+                  <option value="PayPal"></option><option value="US dollars"></option><option value="Euros"></option><option value="Gift card"></option>
+                </datalist>
                 <button type="button" class="btn btn-outline btn-sm"
-                  :onclick="editForm.payments.push({method: 'Cash', amount: ''})">Add payment</button>
+                  :onclick="editForm.payments.push({method: 'Cash', amount: '', detail: ''})">Add payment</button>
                 <div class="dim" style="font-size:var(--f-sm); margin-top:var(--s-xs)"
                   :text="'Total collected: $' + editTotal()"></div>
               </div>
@@ -713,7 +719,7 @@
           location: sess.location || '',
           note: sess.note || '',
           books: (sess.books || []).map(function(b) { return { book_id: b.book_id, qty: b.qty } }),
-          payments: (sess.payments || []).map(function(p) { return { method: p.method, amount: (p.amount_cents / 100).toFixed(2) } })
+          payments: (sess.payments || []).map(function(p) { return { method: p.method, amount: (p.amount_cents / 100).toFixed(2), detail: p.detail || '' } })
         }
         this.editErr = null
         this.savingEdit = false
@@ -793,7 +799,7 @@
           .map(function(b) { return { book_id: b.book_id, qty: b.qty } })
         var payments = f.payments
           .filter(function(p) { return (parseFloat(p.amount) || 0) > 0 })
-          .map(function(p) { return { method: p.method, amount_cents: Math.round(parseFloat(p.amount) * 100) } })
+          .map(function(p) { return { method: p.method, amount_cents: Math.round(parseFloat(p.amount) * 100), detail: p.method === 'Other' ? (p.detail || '').trim() : '' } })
         if (!books.length && !payments.length) { self.editErr = 'Add a book or a payment'; return }
         self.savingEdit = true
         self.editErr = null
