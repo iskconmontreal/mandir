@@ -404,14 +404,23 @@
               </div>
 
               <div class="field">
-                <label>Books</label>
+                <label for="se-book-lang">Books</label>
+                <div style="display:flex; gap:var(--s-sm); margin-bottom:var(--s-sm)">
+                  <select id="se-book-lang" aria-label="Language of the books listed" style="flex:1"
+                    :onchange="e => editLang = e.target.value">
+                    <option value="" :selected="!editLang">All languages</option>
+                    <option :each="l in editLanguages()" :value="l" :text="l" :selected="l === editLang"></option>
+                  </select>
+                  <input type="search" aria-label="Find a book by title" placeholder="Find a title…" style="flex:1"
+                    :value="editFind" :oninput="e => editFind = e.target.value">
+                </div>
                 <div :each="(row, i) in editForm.books"
                   style="display:flex; gap:var(--s-sm); align-items:center; margin-bottom:var(--s-xs)">
                   <select style="flex:1"
                     :value="String(row.book_id || '')"
                     :change="v => row.book_id = parseInt(v) || 0">
                     <option value="">Select a book…</option>
-                    <option :each="b in editBookOptions(row)" :value="String(b.id)"
+                    <option :each="b in editBookOptions(row)" :value="String(b.id)" :selected="b.id === row.book_id"
                       :text="[b.title, coverLabel(b.category), b.language, b.exclude_from_bbt ? 'not scored' : (b.points_per_unit || 0) + ' pt'].filter(Boolean).join(' · ')"></option>
                   </select>
                   <input type="text" inputmode="numeric" style="width:4.5rem" placeholder="Qty"
@@ -517,6 +526,8 @@
       this.editForm = { distributor_id:0, distributor_name:'', occurred_at:'', location:'', note:'', books:[], payments:[] }
       this.savingEdit = false
       this.editErr = null
+      this.editLang = ''
+      this.editFind = ''
       this.distributors = []
       this.distributorsLoaded = false
 
@@ -704,6 +715,7 @@
         }
         this.editErr = null
         this.savingEdit = false
+        this.editFind = ''
         this.showEditModal = true
       }
       this.closeEditModal = function() {
@@ -713,7 +725,11 @@
       }
       this.editBookOptions = function(row) {
         var all = this.books || []
-        var list = all.filter(function(b) { return b.active !== false })
+        var lang = this.editLang, find = (this.editFind || '').trim().toLowerCase()
+        var list = all.filter(function(b) {
+          return b.active !== false && (!lang || b.language === lang) &&
+            (!find || (b.title || '').toLowerCase().indexOf(find) >= 0)
+        })
         if (row.book_id && !list.some(function(b) { return b.id === row.book_id })) {
           var cur = all.find(function(b) { return b.id === row.book_id })
           if (cur) list = [cur].concat(list)
@@ -724,6 +740,11 @@
             (a.language || '').localeCompare(b.language || '') ||
             (a.category || '').localeCompare(b.category || '')
         })
+      }
+      this.editLanguages = function() {
+        var seen = {}
+        ;(this.books || []).forEach(function(b) { if (b.active !== false && b.language) seen[b.language] = 1 })
+        return Object.keys(seen).sort()
       }
       this.editTotal = function() {
         var sum = (this.editForm.payments || []).reduce(function(acc, p) { return acc + (parseFloat(p.amount) || 0) }, 0)
