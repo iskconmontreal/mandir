@@ -71,6 +71,10 @@
             :onclick="backupSessions()"
             :title="selectedCount() ? 'Download the selected sessions as a JSON backup' : 'Download every session as a JSON backup'"
             :text="selectedCount() ? 'Export (' + selectedCount() + ')' : 'Export'"></button>
+          <button :if="canmanage && selectedCount() > 1" type="button" class="btn btn-outline btn-sm"
+            :onclick="openMergeModal()"
+            title="Put the books and payments of the selected sessions into one session"
+            :text="'Merge (' + selectedCount() + ')'"></button>
           <button :if="canmanage" type="button" class="btn btn-outline btn-sm"
             :class="{'btn-loading': restoring}"
             :onclick="(host || document).querySelector('#sessions-import-input')?.click()"
@@ -109,7 +113,7 @@
               <input :if="canmanage" type="checkbox" style="flex-shrink:0"
                 :checked="isSelected(sess.id)"
                 :onclick.stop="toggleSelect(sess)"
-                title="Include in export">
+                title="Select for export or merge">
               <div style="flex:1; min-width:8rem; display:flex; flex-direction:column">
                 <span style="font-weight:var(--f-wt-b)" :text="sess.distributor_name || 'Unknown'"></span>
                 <span :if="sess.sponsor_books > 0 || givenOf(sess) > 0" style="display:flex; gap:var(--s-xs); flex-wrap:wrap">
@@ -325,6 +329,43 @@
                 :class="{'btn-loading': sending}" :disabled="reportLoading || sending"
                 :text="sending ? 'Sending…' : 'Send'"></button>
             </form>
+          </div>
+        </div>
+
+        <!-- Merge selected sessions into one; stock total stays the same -->
+        <div :if="showMergeModal" class="modal-overlay"
+          :onpointerdown="e => { _downOnBackdrop = (e.target === e.currentTarget) }"
+          :onclick="e => { if (_downOnBackdrop && e.target === e.currentTarget) closeMergeModal() }"
+          :onkeydown.esc.document="closeMergeModal()">
+          <div class="modal">
+            <div class="modal-header">
+              <h2 :text="'Merge ' + mergeList.length + ' sessions'"></h2>
+              <button class="modal-close" type="button" aria-label="Close"
+                :onclick="closeMergeModal" :html="icon('close')"></button>
+            </div>
+            <div class="modal-body">
+              <p class="dim" style="margin:0 0 var(--s-sm)">Keep which session? It gets every book and payment; the others are removed. Stock does not change.</p>
+              <label :each="m in mergeList" style="display:flex; align-items:center; gap:var(--s-sm); padding:var(--s-xs) 0; cursor:pointer">
+                <input type="radio" name="merge-keep"
+                  :checked="mergeKeepId === m.id"
+                  :onchange="pickMergeKeep(m.id)">
+                <span style="flex:1; display:flex; flex-direction:column">
+                  <span style="font-weight:var(--f-wt-b)" :text="m.who"></span>
+                  <span class="dim" style="font-size:var(--f-sm)"
+                    :text="[m.date, m.location, m.books + (m.books === 1 ? ' book' : ' books'), '$' + fmtAmt(m.cents)].filter(Boolean).join(' · ')"></span>
+                </span>
+              </label>
+              <p style="margin:var(--s-md) 0"
+                :text="'Together: ' + mergeList.reduce((n, m) => n + m.books, 0) + ' books · $' + fmtAmt(mergeList.reduce((n, m) => n + m.cents, 0))"></p>
+              <div :hidden="!mergeErr" class="login-error" :text="mergeErr || ''"></div>
+              <div style="display:flex; gap:var(--s-sm)">
+                <button type="button" class="btn btn-primary"
+                  :class="{'btn-loading': merging}"
+                  :onclick="doMerge()">Merge</button>
+                <button type="button" class="btn btn-outline"
+                  :onclick="closeMergeModal()">Cancel</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -962,6 +1003,111 @@
         self.api.downloadSankirtanSessionsBackup(ids)
           .then(function() { self.selectedIds = {} })
           .catch(function(e) { self.toast && self.toast(e.message || 'Failed to export backup', 'error') })
+      }
+      // Merge: the kept session is rewritten with every line (stock taken), then the
+      // others are deleted (stock given back), so the catalog ends where it was.
+      this.showMergeModal = false
+      this.mergeList = []
+      this.mergeKeepId = 0
+      this.mergeErr = null
+      this.merging = false
+      this.openMergeModal = function() {
+        var self = this
+        var list = (self.sessions || []).filter(function(s) { return self.selectedIds[s.id] })
+        if (list.length < 2) return
+        self.mergeList = list.map(function(s) {
+          return {
+            id: s.id,
+            who: s.distributor_name || 'Unknown',
+            date: (s.occurred_at || '').slice(0, 10),
+            location: s.location || '',
+            books: s.total_books || 0,
+            cents: s.collected_cents || 0,
+            sponsor: s.sponsor_books || 0,
+            given: self.givenOf(s),
+            web: self.isWeb(s),
+            counter: (s.location || '') === 'Boutique counter'
+          }
+        })
+        var paid = self.mergeList.find(function(m) { return m.sponsor > 0 })
+        self.mergeKeepId = paid ? paid.id : self.mergeList[0].id
+        self.mergeErr = null
+        self.merging = false
+        self.showMergeModal = true
+      }
+      this.closeMergeModal = function() {
+        this.merging = false
+        this.showMergeModal = false
+      }
+      this.pickMergeKeep = function(id) { this.mergeKeepId = id; this.mergeErr = null }
+      this.doMerge = function() {
+        var self = this
+        var keepId = self.mergeKeepId
+        var list = self.mergeList
+        if (list.some(function(m) { return m.web })) { self.mergeErr = 'Website orders cannot be merged.'; return }
+        // A counter sale's finance rows carry its boutique cart; merging would lose that link.
+        if (list.some(function(m) { return m.counter })) { self.mergeErr = 'Boutique counter sales cannot be merged.'; return }
+        var paid = list.filter(function(m) { return m.sponsor > 0 })
+        if (paid.length > 1) { self.mergeErr = 'Only one of these sessions may hold sponsor money. Remove the other "Sponsor paid" entry first.'; return }
+        if (paid.length && paid[0].id !== keepId) { self.mergeErr = 'Keep the session that holds the sponsor money (' + paid[0].who + ', ' + paid[0].date + ').'; return }
+        var given = list.reduce(function(n, m) { return n + m.given }, 0)
+        self.merging = true
+        self.mergeErr = null
+        var removed = 0, updated = false
+        Promise.all(list.map(function(m) { return self.api.getSankirtanSession(m.id) }))
+          .then(function(full) {
+            var keep = full.find(function(s) { return s.id === keepId })
+            var all = [keep].concat(full.filter(function(s) { return s.id !== keepId }))
+            var qty = {}, order = [], payments = [], notes = []
+            all.forEach(function(s) {
+              (s.books || []).forEach(function(b) {
+                if (!qty[b.book_id]) order.push(b.book_id)
+                qty[b.book_id] = (qty[b.book_id] || 0) + b.qty
+              })
+              ;(s.payments || []).forEach(function(p) {
+                payments.push({ method: p.method, amount_cents: p.amount_cents, detail: p.detail || '' })
+              })
+              var n = (s.note || '').trim()
+              if (n && notes.indexOf(n) < 0) notes.push(n)
+            })
+            var books = order.map(function(id) { return { book_id: id, qty: qty[id] } })
+            var total = books.reduce(function(n, b) { return n + b.qty }, 0)
+            return self.api.updateSankirtanSession(keep.id, {
+              distributor_name: keep.distributor_name,
+              occurred_at: (keep.occurred_at || '').slice(0, 10),
+              location: keep.location || '',
+              event_id: keep.event_id || 0,
+              note: notes.join(' · '),
+              books: books,
+              payments: payments
+            })
+              .then(function() {
+                updated = true
+                return all.slice(1).reduce(function(p, s) {
+                  return p.then(function() { return self.api.deleteSankirtanSession(s.id).then(function() { removed++ }) })
+                }, Promise.resolve())
+              })
+              .then(function() {
+                if (!given) return
+                var n = Math.min(given, total)
+                return self.api.put('/api/sankirtan/sessions/' + keep.id + '/sponsored', { given: n, sponsored: n > 0 })
+              })
+          })
+          .then(function() {
+            self.toast && self.toast(list.length + ' sessions merged', 'success')
+            self.selectedIds = {}
+            self.closeMergeModal()
+            self.loadSponsored()
+            self.emit('reload')
+          })
+          .catch(function(e) {
+            self.merging = false
+            // Past the rewrite, a session left behind counts its books twice in stock.
+            self.mergeErr = updated
+              ? 'The kept session has every book, but ' + (list.length - 1 - removed) + ' of the others could not be removed. Delete them by hand so the stock is right. (' + (e.message || 'error') + ')'
+              : (e.message || 'Could not merge')
+            self.emit('reload')
+          })
       }
       this.openRestoreModal = function(file) {
         if (!file) return
