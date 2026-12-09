@@ -71,10 +71,6 @@
             :onclick="backupSessions()"
             :title="selectedCount() ? 'Download the selected sessions as a JSON backup' : 'Download every session as a JSON backup'"
             :text="selectedCount() ? 'Export (' + selectedCount() + ')' : 'Export'"></button>
-          <button :if="canmanage && selectedCount() > 1" type="button" class="btn btn-outline btn-sm"
-            :onclick="openMergeModal()"
-            title="Put the books and payments of the selected sessions into one session"
-            :text="'Merge (' + selectedCount() + ')'"></button>
           <button :if="canmanage" type="button" class="btn btn-outline btn-sm"
             :class="{'btn-loading': restoring}"
             :onclick="(host || document).querySelector('#sessions-import-input')?.click()"
@@ -93,6 +89,24 @@
 
         <div :if="loading && !sessions.length" class="dim" style="padding:var(--s-lg); text-align:center">Loading…</div>
         <div :if="!loading && !groupedSessions().length && !error" class="dim" style="padding:var(--s-lg); text-align:center">No sessions found.</div>
+
+        <!-- Selection bar: shows once a session is ticked -->
+        <div :if="canmanage && selectedCount()" class="card"
+          style="display:flex; align-items:center; gap:var(--s-sm); flex-wrap:wrap; padding:var(--s-sm) var(--s-md);
+                 margin-bottom:var(--s-md); border-color:var(--c-accent); background:var(--c-cat-purple-bg)">
+          <span style="font-weight:var(--f-wt-b)"
+            :text="selectedCount() + (selectedCount() === 1 ? ' session selected' : ' sessions selected')"></span>
+          <span :if="selectedCount() === 1" class="dim" style="font-size:var(--f-sm)">Tick another session to merge them.</span>
+          <span style="flex:1"></span>
+          <button type="button" class="btn btn-primary btn-sm"
+            :disabled="selectedCount() < 2"
+            title="Put the books and payments of the selected sessions into one session"
+            :onclick="openMergeModal()">Merge sessions</button>
+          <button type="button" class="btn btn-outline btn-sm"
+            :onclick="backupSessions()">Export</button>
+          <button type="button" class="btn-link" style="font-size:var(--f-sm)"
+            :onclick="clearSelection()">Clear</button>
+        </div>
 
         <!-- Date-grouped session list -->
         <div :each="group in groupedSessions()">
@@ -352,7 +366,7 @@
                 <span style="flex:1; display:flex; flex-direction:column">
                   <span style="font-weight:var(--f-wt-b)" :text="m.who"></span>
                   <span class="dim" style="font-size:var(--f-sm)"
-                    :text="[m.date, m.location, m.books + (m.books === 1 ? ' book' : ' books'), '$' + fmtAmt(m.cents)].filter(Boolean).join(' · ')"></span>
+                    :text="[m.date, m.time, m.location, m.note, m.books + (m.books === 1 ? ' book' : ' books'), '$' + fmtAmt(m.cents)].filter(Boolean).join(' · ')"></span>
                 </span>
               </label>
               <p style="margin:var(--s-md) 0"
@@ -985,6 +999,7 @@
         this.selectedIds = next
       }
       this.selectedCount = function() { return Object.keys(this.selectedIds).length }
+      this.clearSelection = function() { this.selectedIds = {} }
       this.allVisibleSelected = function() {
         var visible = this.filteredSessions()
         if (!visible.length) return false
@@ -1021,6 +1036,8 @@
             who: s.distributor_name || 'Unknown',
             date: (s.occurred_at || '').slice(0, 10),
             location: s.location || '',
+            time: s.created_at ? self.fmtTime(s.created_at) : '',
+            note: s.note || '',
             books: s.total_books || 0,
             cents: s.collected_cents || 0,
             sponsor: s.sponsor_books || 0,

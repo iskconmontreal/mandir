@@ -49,3 +49,44 @@ test('edit session: type in a book row to find a title', async ({ page }) => {
   await list.locator('.autocomplete-item', { hasText: 'A Second Chance' }).click()
   await expect(inputs.nth(0)).toHaveValue('A Second Chance · Soft cover · English · 0.25 pt')
 })
+
+test('merge sessions: the kept one gets every book and payment, the other is removed', async ({ page }) => {
+  await loginAsReal(page, 'admin')
+  const A = { id: 990011, distributor_name: 'E2E Devotee', occurred_at: '2030-09-26T00:00:00Z', location: 'Park', note: 'morning',
+    total_books: 3, total_points: 4, collected_cents: 1000, sponsored_given: 0, created_at: '2030-09-26T15:00:00Z',
+    books: [{ book_id: 1, qty: 2 }, { book_id: 3, qty: 1 }], payments: [{ method: 'Cash', amount_cents: 1000 }] }
+  const B = { id: 990012, distributor_name: 'E2E Devotee', occurred_at: '2030-09-26T00:00:00Z', location: 'Park', note: 'evening',
+    total_books: 2, total_points: 2.25, collected_cents: 500, sponsored_given: 1, created_at: '2030-09-26T20:00:00Z',
+    books: [{ book_id: 1, qty: 1 }, { book_id: 4, qty: 1 }], payments: [{ method: 'Card', amount_cents: 500 }] }
+  const calls = []
+  await page.route('**/api/sankirtan/books', route => route.fulfill({ json: BOOKS }))
+  await page.route('**/api/sankirtan/sessions?*', route => route.fulfill({ json: [A, B] }))
+  await page.route(/\/api\/sankirtan\/sessions\/9900\d\d(\/sponsored)?$/, route => {
+    const r = route.request(), id = Number(r.url().match(/9900\d\d/)[0])
+    calls.push({ method: r.method(), url: r.url().replace(/^.*\/api/, ''), body: r.postDataJSON?.() })
+    if (r.method() === 'GET') return route.fulfill({ json: id === A.id ? A : B })
+    return route.fulfill({ json: { ok: true, sponsored: true, sponsored_given: 1 } })
+  })
+  await page.goto('/app/sankirtan/?tab=sessions')
+
+  const boxes = page.locator('.card input[type=checkbox]')
+  await boxes.nth(0).check()
+  await expect(page.getByText('1 session selected')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Merge sessions' })).toBeDisabled()
+  await boxes.nth(1).check()
+  await expect(page.getByText('2 sessions selected')).toBeVisible()
+  await page.screenshot({ path: process.env.SHOT || 'test-results/session-merge-bar.png' })
+  await page.getByRole('button', { name: 'Merge sessions' }).click()
+  await expect(page.locator('.modal')).toContainText('Together: 5 books · $15.00')
+  await page.screenshot({ path: process.env.SHOT2 || 'test-results/session-merge-modal.png' })
+  await page.locator('.modal input[type=radio]').nth(1).check()
+  await page.locator('.modal').getByRole('button', { name: 'Merge', exact: true }).click()
+  await expect(page.locator('.modal')).toHaveCount(0)
+
+  const put = calls.find(c => c.method === 'PUT' && c.url === '/sankirtan/sessions/990012')
+  expect(put.body.books).toEqual([{ book_id: 1, qty: 3 }, { book_id: 4, qty: 1 }, { book_id: 3, qty: 1 }])
+  expect(put.body.payments.map(p => p.amount_cents).sort()).toEqual([1000, 500].sort())
+  expect(put.body.note).toBe('evening · morning')
+  expect(calls.filter(c => c.method === 'DELETE').map(c => c.url)).toEqual(['/sankirtan/sessions/990011'])
+  expect(calls.find(c => c.url.endsWith('/sponsored')).body).toEqual({ given: 1, sponsored: true })
+})
