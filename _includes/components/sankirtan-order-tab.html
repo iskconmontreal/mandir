@@ -18,6 +18,9 @@
       .order-head .btn-link.order-fold { min-width: var(--h-tap); min-height: var(--h-tap); font-size: var(--f-xl, var(--f-lg)); color: var(--c-text); }
       .order-head .btn-link.order-fold:hover { color: var(--c-accent); }
       .order-sum:empty { display: none; }
+      .order-table td.px { vertical-align: top; }
+      .order-table [hidden], .cost-table[hidden], .cost-table [hidden] { display: none !important; }
+      .cost-table .lang-row td { background: rgba(0,0,0,.03); font-weight: var(--f-wt-b); color: var(--c-text-dim); }
       .order-costs { margin-top: var(--s-md); padding-top: var(--s-md); border-top: 1px solid var(--c-border); }
       .order-costs h4 { margin: 0 0 var(--s-sm); font-size: var(--f-md); }
       .order-costs h4 + p { margin: 0 0 var(--s-sm); font-size: var(--f-sm); }
@@ -82,7 +85,10 @@
         .order-table td:nth-child(4) { grid-column: 3; grid-row: 2; color: var(--c-text-dim); }
         .order-table td:nth-child(4)::before { content: '· Stock '; }
         .order-table td:nth-child(5) { grid-column: 4; grid-row: 1 / span 2; }
-        .order-table td:nth-child(6) { grid-column: 5; grid-row: 1 / span 2; text-align: center; }
+        .order-table td.rm { grid-column: 5; grid-row: 1 / span 2; text-align: center; }
+        .order-table td.px { grid-column: 2 / 4; grid-row: auto; }
+        .order-table td.px[data-label]::before { content: attr(data-label) ': '; color: var(--c-text-dim); }
+        .order-table td.px .cost-sub { display: inline; margin-left: var(--s-xs); }
         .order-table input[type=number] { width: 100%; }
         .order-table .btn-link { min-width: 2rem; min-height: var(--h-tap); font-size: var(--f-lg); }
 
@@ -151,9 +157,10 @@
               </p>
 
               <table :if="o.items.length && !o._receiving && isOpen(o)" class="order-table">
-                <thead><tr><th title="Tick when checked against the invoice">✓</th><th>Title</th><th>Cover</th><th>Stock</th><th>Boxes</th><th></th></tr></thead>
+                <thead><tr><th title="Tick when checked against the invoice">✓</th><th>Title</th><th>Cover</th><th>Stock</th><th>Boxes</th>
+                  <th :hidden="!showPx(o)">BBT price (USD)</th><th :hidden="!showPx(o)">In CAD</th><th :hidden="!showPx(o)">Cost with transport and customs</th><th></th></tr></thead>
                 <tbody :each="g in langGroups(o)">
-                  <tr class="lang-row"><td colspan="6" :text="g.lang"></td></tr>
+                  <tr class="lang-row"><td :colspan="showPx(o) ? 9 : 6" :text="g.lang"></td></tr>
                   <tr :each="it in g.items" :class="{ticked: isChecked(o.id, it.book_id)}">
                     <td class="chk">
                       <input type="checkbox" title="Checked against invoice"
@@ -169,7 +176,17 @@
                       <input type="number" min="1" inputmode="numeric"
                         :value="it.boxes_ordered" :onchange="e => setBoxes(o, it, e.target.value)">
                     </td>
-                    <td>
+                    <td class="px" colspan="3" :hidden="!showPx(o) || !noPrice(lineFor(it.book_id))">
+                      <span class="cost-sub" :text="noPriceWhy(lineFor(it.book_id))"></span>
+                      <span class="cost-sub" :text="'in the catalog now: ' + cad((lineFor(it.book_id) || {}).current_cost_cents)"></span>
+                    </td>
+                    <td class="px" data-label="BBT price" :hidden="!showPx(o) || noPrice(lineFor(it.book_id))" :text="usd((lineFor(it.book_id) || {}).unit_usd_cents)"></td>
+                    <td class="px" data-label="In CAD" :hidden="!showPx(o) || noPrice(lineFor(it.book_id))" :text="inCad(lineFor(it.book_id))"></td>
+                    <td class="px" data-label="With transport and customs" :hidden="!showPx(o) || noPrice(lineFor(it.book_id))">
+                      <strong :text="cad(landed(lineFor(it.book_id) || {}))"></strong>
+                      <span class="cost-sub" :text="'in the catalog now: ' + cad((lineFor(it.book_id) || {}).current_cost_cents)"></span>
+                    </td>
+                    <td class="rm">
                       <button :if="o.status === 'draft' || o.items.length > 1" type="button" class="btn-link" title="Remove line"
                         :onclick="removeItem(o, it)">×</button>
                     </td>
@@ -294,17 +311,23 @@
                   <span class="dim" :hidden="savedRate != null || !bbtrate">Today’s rate</span>
                 </div>
 
-                <table class="table-cards cost-table">
-                  <thead><tr><th>Title</th><th style="width:9rem">BBT price (USD)</th><th style="width:9rem">In CAD</th><th style="width:12rem">Cost with transport and customs</th></tr></thead>
-                  <tbody>
-                    <tr :each="l in repLines">
+                <table class="table-cards cost-table" :hidden="showPx(o) && isOpen(o) && !o._receiving && (o.status === 'draft' || o.status === 'active')">
+                  <thead><tr><th>Title</th><th style="width:6rem">Cover</th><th style="width:9rem">BBT price (USD)</th><th style="width:9rem">In CAD</th><th style="width:12rem">Cost with transport and customs</th></tr></thead>
+                  <tbody :each="g in repGroups()">
+                    <tr class="lang-row"><td colspan="5" :text="g.lang"></td></tr>
+                    <tr :each="l in g.lines">
                       <td>
                         <span :text="l.title"></span>
-                        <span class="cost-sub" :text="[l.bbt_code ? 'BBT ' + l.bbt_code : 'Not linked to the BBT list', l.books_received ? l.books_received + ' books received' : ''].filter(Boolean).join(' · ')"></span>
+                        <span class="cost-sub" :text="[l.bbt_code ? 'BBT ' + l.bbt_code : '', l.books_received ? l.books_received + ' books received' : ''].filter(Boolean).join(' · ')"></span>
                       </td>
-                      <td data-label="BBT price (USD)" :text="usd(l.unit_usd_cents)"></td>
-                      <td data-label="In CAD" :text="rateNow && l.unit_usd_cents != null ? cad(Math.round(l.unit_usd_cents * rateNow)) : '—'"></td>
-                      <td data-label="Cost with transport and customs">
+                      <td data-label="Cover" :text="coverFor(l.book_id)"></td>
+                      <td colspan="3" :hidden="!noPrice(l)">
+                        <span class="cost-sub" :text="noPriceWhy(l)"></span>
+                        <span class="cost-sub" :text="'in the catalog now: ' + cad(l.current_cost_cents)"></span>
+                      </td>
+                      <td data-label="BBT price (USD)" :hidden="noPrice(l)" :text="usd(l.unit_usd_cents)"></td>
+                      <td data-label="In CAD" :hidden="noPrice(l)" :text="inCad(l)"></td>
+                      <td data-label="Cost with transport and customs" :hidden="noPrice(l)">
                         <strong :text="cad(landed(l))"></strong>
                         <span class="cost-sub" :text="'in the catalog now: ' + cad(l.current_cost_cents)"></span>
                       </td>
@@ -521,6 +544,28 @@
       this.feePct = function() {
         if (!this.goodsUsd || !this.rateNow) return null
         return ((this.tot.transport || 0) + (this.tot.customs || 0)) / (this.goodsUsd * this.rateNow)
+      }
+      // The order's own book list carries the prices once the costs are in.
+      this.showPx = function(o) { return this.costId === o.id && this.repLines.length > 0 }
+      this.lineFor = function(id) { return this.repLines.find(function(l) { return l.book_id === id }) || null }
+      this.noPrice = function(l) { return !!l && l.unit_usd_cents == null }
+      this.noPriceWhy = function(l) {
+        if (!l) return ''
+        return l.bbt_code ? 'No BBT price for ' + l.bbt_code : 'Not linked to the BBT price list — link it in the Catalog'
+      }
+      this.inCad = function(l) {
+        return l && this.rateNow && l.unit_usd_cents != null ? this.cad(Math.round(l.unit_usd_cents * this.rateNow)) : '—'
+      }
+      this.repGroups = function() {
+        var self = this, groups = []
+        self.repLines.forEach(function(l) {
+          var lang = self.bookFor(l.book_id).language || 'Other'
+          var g = groups.find(function(x) { return x.lang === lang })
+          if (!g) { g = { lang: lang, lines: [] }; groups.push(g) }
+          g.lines.push(l)
+        })
+        groups.forEach(function(g) { g.lines.sort(function(a, b) { return (a.title || '').localeCompare(b.title || '') }) })
+        return groups.sort(function(a, b) { return a.lang.localeCompare(b.lang) })
       }
       this.landed = function(l) {
         var pct = this.feePct()

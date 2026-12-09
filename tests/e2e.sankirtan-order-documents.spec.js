@@ -28,6 +28,10 @@ test.describe('e2e: order documents', () => {
     const card = page.locator('.order-list .card', { hasText: `Order #${order.id}` })
     await card.getByRole('button', { name: 'Costs' }).click()
 
+    // The book list carries the prices: the books are not listed a second time.
+    await expect(card.locator('.order-table td.px', { hasText: 'Not linked to the BBT price list' })).toBeVisible({ timeout: 15_000 })
+    await expect(card.locator('.cost-table')).toBeHidden()
+
     // Dropping a file on a card reads it and saves it (the read is stubbed: the sandbox has no Claude key).
     let answer = { json: {} }
     await page.route('**/api/sankirtan/order-documents/read', route => route.fulfill(answer))
