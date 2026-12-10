@@ -41,6 +41,9 @@
       .doc-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-xs) var(--s-sm); }
       .doc-row .doc-links { margin-left: auto; display: inline-flex; gap: var(--s-md); }
       .doc-card .btn-link { color: var(--c-accent); font-weight: var(--f-wt); font-size: var(--f-sm); }
+      .doc-card .btn-link.doc-remove { color: var(--c-err); }
+      .doc-count { display: inline-flex; align-items: center; gap: var(--s-xs); color: var(--c-text-dim); cursor: pointer; }
+      .doc-proof > strong { color: var(--c-text-dim); font-weight: var(--f-wt); }
       .doc-edit { display: flex; flex-direction: column; gap: var(--s-xs); }
       .doc-edit input { width: 100%; }
       .doc-edit .doc-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-md); margin-top: var(--s-xs); }
@@ -56,7 +59,7 @@
         .cost-table input[type=text] { width: 100%; }
         .cost-foot .btn { flex: 1 1 auto; }
         .doc-cards { grid-template-columns: minmax(0, 1fr); }
-        .doc-card .btn-link { min-height: var(--h-tap); }
+        .doc-card .btn-link, .doc-count { min-height: var(--h-tap); }
         .order-head .order-actions { margin-left: 0; width: 100%; flex-wrap: wrap; gap: var(--s-sm); }
         .order-actions > .btn { flex: 1 1 auto; }
         .order-actions > span { display: inline-flex; flex: 1 1 auto; align-items: center; gap: var(--s-sm); }
@@ -271,12 +274,19 @@
                       :text="cad(Math.round((tot.bbt_invoice || 0) * rateNow)) + ' at ' + rateNow.toFixed(4)"></span>
                     <ul class="doc-list">
                       <li :each="d in docs.filter(x => x.kind === k.key)">
-                        <div class="doc-row" :hidden="editId === d.id">
+                        <div class="doc-row" :class="{ 'doc-proof': d.in_total === false }" :hidden="editId === d.id">
                           <strong :text="d.amount_cents == null ? 'Amount not read' : (d.currency === 'USD' ? usd(d.amount_cents) : cad(d.amount_cents))"></strong>
                           <span class="dim" :text="[d.company, d.date, d.reference ? 'No. ' + d.reference : '', d.note].filter(Boolean).join(' · ')"></span>
+                          <label class="doc-count" :hidden="d.amount_cents == null">
+                            <input type="checkbox" :checked="d.in_total !== false" :onchange="e => countDoc(o, d, e.target)"
+                              :aria-label="'Count ' + (d.reference ? 'document ' + d.reference : 'this document') + ' in the total'">
+                            <span :text="d.in_total === false ? 'Proof only, not counted' : 'Counted in the total'"></span>
+                          </label>
                           <span class="doc-links">
                             <button type="button" class="btn-link" :hidden="!d.filename" :aria-label="'Open ' + d.filename" :onclick="openDoc(o, d)">Open</button>
                             <button type="button" class="btn-link" :aria-label="'Edit document ' + (d.reference || d.id)" :onclick="startEdit(d)">Edit</button>
+                            <button type="button" class="btn-link doc-remove" :aria-label="'Remove document ' + (d.reference || d.id)" :onclick="removeDoc(o, d)"
+                              :text="docConfirm === d.id ? 'Tap again to remove' : 'Remove'"></button>
                           </span>
                         </div>
                         <div class="doc-edit" :hidden="editId !== d.id">
@@ -290,8 +300,6 @@
                           <span class="doc-links">
                             <button type="button" class="btn btn-primary btn-sm" :onclick="saveEdit(o, d)">Save</button>
                             <button type="button" class="btn-link" :onclick="startEdit(null)">Cancel</button>
-                            <button type="button" class="btn-link" style="color:var(--c-err); margin-left:auto" :onclick="removeDoc(o, d)"
-                              :text="docConfirm === d.id ? 'Tap again to remove' : 'Remove'"></button>
                           </span>
                         </div>
                       </li>
@@ -755,6 +763,15 @@
         self.api.updateSankirtanOrderDocument(o.id, d.id, { amount_cents: amount, clear_amount: amount === null, date: self.ed.date, reference: self.ed.reference.trim(), company: self.ed.company.trim() })
           .then(function(r) { self.editId = 0; self.fillCosts(r); self.toast('Document saved', 'success') })
           .catch(function(err) { self.costErr = err.message || 'Failed to save the document' })
+      }
+      // A second paper for the same payment (card receipt next to the invoice) stays as proof only.
+      this.countDoc = function(o, d, box) {
+        var self = this, on = box.checked
+        if (self.stale()) { box.checked = !on; return }
+        self.costErr = null
+        self.api.updateSankirtanOrderDocument(o.id, d.id, { in_total: on })
+          .then(function(r) { self.fillCosts(r); self.toast(on ? 'Counted in the total' : 'Kept as proof, not counted', 'success') })
+          .catch(function(err) { box.checked = !on; self.costErr = err.message || 'Failed to save the document' })
       }
       this.openDoc = function(o, d) {
         var self = this
