@@ -29,7 +29,7 @@
           :text="view === 'verify' ? 'Interac e-Transfers the donor says were sent. Find the bank’s deposit email for the same amount, then press “Money received”. Card payments never appear here: Stripe is the proof.'
             : view === 'send' ? 'Verified donations whose donor asked for a tax receipt. Open one to attach its proof (PDF or screenshot), then tick them and send the list to the temple office' + (templeemail ? ' (' + templeemail + ')' : '') + ' — the temple issues the receipts, once or twice a year.'
             : view === 'sent' ? 'Already sent to the temple office. Nothing more to do here.'
-            : 'Every sponsorship: made on the website, or received in person. Each one adds its books to the sponsored books and its money to finance by itself. “Anonymous” means no name was given.'"></p>
+            : 'Every sponsorship, and every donation with no book: made on the website, or received in person (Mandir or the POS). Each one sends its money to finance by itself; a sponsorship also adds its books to the sponsored books. “Anonymous” means no name was given.'"></p>
 
         <!-- Step 2 action -->
         <div :if="view === 'send' && rows().length" class="card"
@@ -68,7 +68,10 @@
             <span class="badge" :class="d.paid_with ? 'cat-gray' : d.method === 'card' ? 'cat-blue' : 'cat-amber'"
               :text="d.paid_with ? 'In person · ' + d.paid_with : d.method === 'card' ? 'Card' : 'Interac'"></span>
             <span :if="d.books > 0" class="badge cat-purple" :text="d.books + (d.books === 1 ? ' book' : ' books')"></span>
-            <span :if="!d.books && d.verified_at" class="badge cat-amber" title="How many books does it pay for? Open it to say.">Books?</span>
+            <span :if="!d.books && d.paid_with" class="badge cat-gray" title="No book sponsored: finance only">Donation</span>
+            <!-- a website "Sponsor books" free amount: someone says how many books it pays for -->
+            <span :if="!d.books && !d.paid_with && d.verified_at && !/^outreach/i.test(d.what || '')" class="badge cat-amber"
+              title="How many books does it pay for? Open it to say.">Books?</span>
             <span :if="d.tax_receipt_requested" class="badge cat-purple">Tax receipt</span>
             <span :if="d.proof_name" class="badge cat-gray" title="A proof is attached">Proof ✓</span>
             <span :if="!d.verified_at" class="badge cat-amber">To verify</span>
