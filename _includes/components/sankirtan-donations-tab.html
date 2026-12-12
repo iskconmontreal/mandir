@@ -1,5 +1,7 @@
-<!-- Donations: book sponsorships from the public website ("Sponsor books").
-     Step 1 — check the money arrived (Interac only; card is proven by Stripe).
+<!-- Donations: every book sponsorship — made on the public website ("Sponsor
+     books") or received in person ("+ Record sponsorship", one step).
+     Step 1 — check the money arrived (website Interac only; card is proven by
+     Stripe, in person by whoever recorded it).
      Step 2 — send those who asked for a tax receipt to the temple office,
      which issues the receipts itself. -->
 <define-element>
@@ -19,13 +21,15 @@
               :text="'2 · To send to the temple' + (count('send') ? ' (' + count('send') + ')' : '')"></span>
             <span class="seg" :class="{'seg-active': view === 'sent'}" :onclick="setView('sent')">Sent</span>
           </div>
+          <button type="button" class="btn btn-primary btn-sm" style="margin-left:auto"
+            :onclick="emit('recordsponsor')">+ Record sponsorship</button>
         </div>
 
         <p class="dim" style="margin:0 0 var(--s-lg); font-size:var(--f-sm); max-width:46rem"
           :text="view === 'verify' ? 'Interac e-Transfers the donor says were sent. Find the bank’s deposit email for the same amount, then press “Money received”. Card payments never appear here: Stripe is the proof.'
             : view === 'send' ? 'Verified donations whose donor asked for a tax receipt. Open one to attach its proof (PDF or screenshot), then tick them and send the list to the temple office' + (templeemail ? ' (' + templeemail + ')' : '') + ' — the temple issues the receipts, once or twice a year.'
             : view === 'sent' ? 'Already sent to the temple office. Nothing more to do here.'
-            : 'Every sponsorship made on the website. “Anonymous” means the donor asked for no tax receipt, so no personal details were collected.'"></p>
+            : 'Every sponsorship: made on the website, or received in person. Each one adds its books to the sponsored books and its money to finance by itself. “Anonymous” means no name was given.'"></p>
 
         <!-- Step 2 action -->
         <div :if="view === 'send' && rows().length" class="card"
@@ -61,7 +65,10 @@
               <span style="font-weight:var(--f-wt-b)" :text="d.donor_name || 'Anonymous'"></span>
               <span class="dim" style="font-size:var(--f-sm)" :text="[fmtDay(d.occurred_at), d.what, d.ref].filter(Boolean).join(' · ')"></span>
             </div>
-            <span class="badge" :class="d.method === 'card' ? 'cat-blue' : 'cat-amber'" :text="d.method === 'card' ? 'Card' : 'Interac'"></span>
+            <span class="badge" :class="d.paid_with ? 'cat-gray' : d.method === 'card' ? 'cat-blue' : 'cat-amber'"
+              :text="d.paid_with ? 'In person · ' + d.paid_with : d.method === 'card' ? 'Card' : 'Interac'"></span>
+            <span :if="d.books > 0" class="badge cat-purple" :text="d.books + (d.books === 1 ? ' book' : ' books')"></span>
+            <span :if="!d.books && d.verified_at" class="badge cat-amber" title="How many books does it pay for? Open it to say.">Books?</span>
             <span :if="d.tax_receipt_requested" class="badge cat-purple">Tax receipt</span>
             <span :if="d.proof_name" class="badge cat-gray" title="A proof is attached">Proof ✓</span>
             <span :if="!d.verified_at" class="badge cat-amber">To verify</span>
@@ -80,13 +87,30 @@
               <button :if="f.copy" type="button" class="btn-link" style="font-size:var(--f-xs)" :onclick.stop="copy(f.value)">copy</button>
             </div>
 
+            <!-- What it pays for; for one received in person, how and what -->
+            <div style="display:flex; align-items:center; gap:var(--s-sm); flex-wrap:wrap; font-size:var(--f-sm); padding:var(--s-xs) 0">
+              <label class="dim" style="flex:0 0 7.5rem" :for="'don-books-' + d.ref">Books it pays for</label>
+              <input :id="'don-books-' + d.ref" type="text" inputmode="numeric" style="width:5rem; text-align:right"
+                :value="d.books || 0" :onchange="e => saveField(d, 'books', e.target.value, e.target)">
+              <button :if="!d.books" type="button" class="btn-link" style="font-size:var(--f-sm)" :onclick.stop="saveField(d, 'books', 24)">1 box (24)</button>
+            </div>
+            <div :if="d.paid_with" style="display:flex; align-items:center; gap:var(--s-sm); flex-wrap:wrap; font-size:var(--f-sm); padding:var(--s-xs) 0">
+              <label class="dim" style="flex:0 0 7.5rem" :for="'don-paid-' + d.ref">Paid with</label>
+              <select :id="'don-paid-' + d.ref" :onchange="e => saveField(d, 'paid_with', e.target.value, e.target)">
+                <option :each="m in ['Cash', 'Card', 'Stripe', 'Interac', 'Cheque', 'Bank Transfer', 'Other']" :value="m" :selected="d.paid_with === m" :text="m"></option>
+              </select>
+              <label class="dim" :for="'don-what-' + d.ref">For</label>
+              <input :id="'don-what-' + d.ref" type="text" maxlength="200" style="flex:1; min-width:10rem"
+                :value="d.what" :onchange="e => saveField(d, 'what', e.target.value, e.target)">
+            </div>
+
             <!-- The proof that travels to the temple with this donation -->
             <div style="display:flex; align-items:center; gap:var(--s-sm); flex-wrap:wrap; font-size:var(--f-sm); padding:var(--s-xs) 0">
               <span class="dim" style="flex:0 0 7.5rem">Proof</span>
               <button :if="d.proof_name" type="button" class="btn-link" style="font-size:var(--f-sm)"
                 :onclick.stop="openProof(d)" :text="d.proof_name"></button>
               <span :if="!d.proof_name" class="dim"
-                :text="d.method === 'card' ? 'None — the Stripe receipt as a PDF or a screenshot' : 'None — a screenshot or PDF of the bank’s deposit email'"></span>
+                :text="d.paid_with ? 'None — optional: a photo of the cheque or the receipt' : d.method === 'card' ? 'None — the Stripe receipt as a PDF or a screenshot' : 'None — a screenshot or PDF of the bank’s deposit email'"></span>
               <label class="btn btn-outline btn-sm" style="cursor:pointer" :class="{'btn-loading': busy[d.ref]}">
                 <span :text="d.proof_name ? 'Replace' : 'Attach a file'"></span>
                 <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" hidden
@@ -187,7 +211,7 @@
           { label: 'Reference', value: d.ref, copy: true },
           { label: 'Stripe transaction', value: d.stripe_payment, copy: true },
           { label: 'Stripe receipt', value: d.stripe_receipt_url ? 'Open the receipt ↗' : '', href: d.stripe_receipt_url, blank: true },
-          { label: 'Money received', value: this.fmtStamp(d.verified_at, d.verified_by) },
+          { label: d.paid_with ? 'Received by' : 'Money received', value: this.fmtStamp(d.verified_at, d.verified_by) },
           { label: 'Sent to temple', value: this.fmtStamp(d.sent_to_temple_at, d.sent_to_temple_by) },
           { label: 'Note', value: d.admin_note },
         ].filter(function(f) { return f.value })
@@ -241,6 +265,26 @@
         self.api.deleteSankirtanDonationProof(d.ref)
           .then(function() { self.toast && self.toast('Proof removed', 'success'); self.emit('reload') })
           .catch(function(e) { self.toast && self.toast(e.message || 'Could not remove the file', 'error') })
+      }
+
+      // Books for any row; how it was paid and what for, only for one received in person.
+      this.saveField = function(d, key, raw, input) {
+        var self = this, value = raw
+        if (key === 'books') {
+          value = Number(String(raw).trim() || 0)
+          if (!Number.isInteger(value) || value < 0) {
+            if (input) input.value = d.books || 0
+            self.toast && self.toast('Enter a number of books', 'error')
+            return
+          }
+        }
+        if (value === d[key]) return
+        self.api.updateSankirtanDonation(d.ref, { [key]: value })
+          .then(function() { self.toast && self.toast('Saved', 'success'); self.emit('reload') })
+          .catch(function(e) {
+            if (input) input.value = d[key] || ''
+            self.toast && self.toast(e.message || 'Could not save', 'error')
+          })
       }
 
       this.askDelete = function(d, on) { this.flip('confirmDel', d.ref, on) }

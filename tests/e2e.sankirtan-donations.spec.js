@@ -64,4 +64,38 @@ test.describe('e2e: sankirtan donations', () => {
     await mine.click()
     await expect(mine.getByRole('button', { name: 'Delete' })).toHaveCount(0)
   })
+
+  test('record a sponsorship received in person, and catch the same money twice', async ({ page }) => {
+    await loginAsReal(page, 'admin')
+    // an amount no other run used, so the double-entry check only sees this test's rows
+    const dollars = (150 + Math.floor(Math.random() * 9000) / 100).toFixed(2)
+    const what = `E2E box ${Date.now()}`
+    await page.goto('/app/sankirtan/?tab=donations')
+    const record = async () => {
+      await page.getByRole('button', { name: '+ Record sponsorship' }).click()
+      const form = page.getByTestId('sponsorship-modal')
+      await form.locator('#spf-amount').fill(dollars)
+      await expect(form.locator('#spf-books')).toHaveValue('24')
+      await form.locator('#spf-what').fill(what)
+      await form.getByRole('button', { name: 'Record' }).click()
+      return form
+    }
+    await record()
+    const rows = page.locator('.donation-card', { hasText: what })
+    await expect(rows).toHaveCount(1, { timeout: 15_000 })
+    await expect(rows.first()).toContainText('In person · Cash')
+    await expect(rows.first()).toContainText('24 books')
+    await expect(rows.first()).toContainText('$' + dollars)
+
+    // the same amount the same day: asked first, recorded only when it is another one
+    const form = await record()
+    await expect(form).toContainText('Already recorded?')
+    await form.getByRole('button', { name: "No, it's another sponsorship" }).click()
+    await expect(rows).toHaveCount(2, { timeout: 15_000 })
+
+    // the sponsored-books counter on the Sessions tab counts them
+    await page.goto('/app/sankirtan/?tab=sessions')
+    await page.locator('details', { hasText: 'History' }).locator('summary').click()
+    await expect(page.locator('details', { hasText: 'History' })).toContainText(what)
+  })
 })

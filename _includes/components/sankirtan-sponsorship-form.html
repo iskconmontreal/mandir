@@ -1,0 +1,153 @@
+<!-- Record a sponsorship received in person, in one step: goloka puts it in the
+     donations register, books the money to finance and adds its books to the
+     sponsored books. No session: a session is books leaving. -->
+<define-element>
+  <sankirtan-sponsorship-form show:boolean="false">
+    <style>:host { display: contents; }</style>
+    <template>
+      <div :if="show" class="modal-overlay" data-testid="sponsorship-modal"
+        :onpointerdown="e => { _downOnBackdrop = (e.target === e.currentTarget) }"
+        :onclick="e => { if (_downOnBackdrop && e.target === e.currentTarget) close() }"
+        :onkeydown.esc.document="close()">
+        <div class="modal">
+          <div class="modal-header">
+            <h2>Record a sponsorship</h2>
+            <button class="modal-close" type="button" aria-label="Close" :onclick="close()" :html="icon('close')"></button>
+          </div>
+          <form class="modal-body" :onsubmit.prevent="save()" style="display:flex; flex-direction:column; gap:var(--s-md)">
+            <p class="dim" style="font-size:var(--f-sm); margin:0">Money a sponsor gave you for books. Website sponsorships arrive by themselves — never record those here.</p>
+
+            <div class="form-row">
+              <div class="field">
+                <label for="spf-amount">Amount</label>
+                <span class="input-prefix">
+                  <span class="input-prefix-label">$</span>
+                  <input id="spf-amount" type="text" inputmode="decimal" required placeholder="150"
+                    :value="amount" :oninput="e => { amount = e.target.value; dup = null }">
+                </span>
+              </div>
+              <div class="field">
+                <label for="spf-books">Books</label>
+                <input id="spf-books" type="text" inputmode="numeric" required
+                  :value="books" :oninput="e => books = e.target.value">
+                <div style="display:flex; gap:var(--s-xs); margin-top:var(--s-xs)">
+                  <button :each="n in [24, 48, 108]" type="button" class="btn-link" style="font-size:var(--f-sm)"
+                    :text="n === 24 ? '1 box (24)' : n" :onclick="books = String(n)"></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Paid with</label>
+              <div class="seg-group" style="flex-wrap:wrap">
+                <span :each="m in methods" class="seg" :class="{'seg-active': paidWith === m}" :text="m"
+                  :onclick="paidWith = m"></span>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="field">
+                <label for="spf-date">Date</label>
+                <input id="spf-date" type="date" required :value="day" :onchange="e => { day = e.target.value; dup = null }">
+              </div>
+              <div class="field">
+                <label for="spf-what">What for (optional)</label>
+                <input id="spf-what" type="text" maxlength="200" placeholder="1 box of French Gitas"
+                  :value="what" :oninput="e => what = e.target.value">
+              </div>
+            </div>
+
+            <label style="display:flex; align-items:center; gap:var(--s-xs); cursor:pointer; font-size:var(--f-sm)">
+              <input type="checkbox" :checked="tax" :onchange="e => tax = e.target.checked"> The sponsor wants a tax receipt
+            </label>
+            <div :if="tax" style="display:flex; flex-direction:column; gap:var(--s-sm)">
+              <div class="form-row">
+                <div class="field"><label for="spf-name">Full name</label>
+                  <input id="spf-name" type="text" required :value="donor.name" :oninput="e => donor.name = e.target.value"></div>
+                <div class="field"><label for="spf-email">Email</label>
+                  <input id="spf-email" type="email" :value="donor.email" :oninput="e => donor.email = e.target.value"></div>
+              </div>
+              <div class="field"><label for="spf-line1">Address</label>
+                <input id="spf-line1" type="text" required :value="donor.line1" :oninput="e => donor.line1 = e.target.value"></div>
+              <div class="form-row">
+                <div class="field"><label for="spf-city">City</label>
+                  <input id="spf-city" type="text" :value="donor.city" :oninput="e => donor.city = e.target.value"></div>
+                <div class="field"><label for="spf-postal">Postal code</label>
+                  <input id="spf-postal" type="text" :value="donor.postal" :oninput="e => donor.postal = e.target.value"></div>
+                <div class="field"><label for="spf-phone">Phone</label>
+                  <input id="spf-phone" type="tel" :value="donor.phone" :oninput="e => donor.phone = e.target.value"></div>
+              </div>
+            </div>
+            <div :if="!tax" class="field">
+              <label for="spf-who">Sponsor's name (optional, to thank them)</label>
+              <input id="spf-who" type="text" :value="donor.name" :oninput="e => donor.name = e.target.value">
+            </div>
+
+            <div :if="dup" class="card" style="padding:var(--s-md); background:var(--c-warn-bg); border-color:var(--c-warn-border)">
+              <div style="font-weight:var(--f-wt-b); color:var(--c-warn-text)">Already recorded?</div>
+              <div style="font-size:var(--f-sm)" :text="dupText()"></div>
+              <div style="display:flex; gap:var(--s-sm); margin-top:var(--s-sm); flex-wrap:wrap">
+                <button type="button" class="btn btn-outline btn-sm" :onclick="close()">Yes, same money — don't record</button>
+                <button type="button" class="btn btn-primary btn-sm" :onclick="save(true)">No, it's another sponsorship</button>
+              </div>
+            </div>
+            <div :if="err" class="login-error" :text="err"></div>
+            <button :if="!dup" type="submit" class="btn btn-primary" :class="{'btn-loading': saving}" :disabled="saving">Record</button>
+          </form>
+        </div>
+      </div>
+    </template>
+    <script>
+      // icon, api, toast injected via setupProcessor
+      this.methods = ['Cash', 'Card', 'Stripe', 'Interac', 'Cheque', 'Other']
+      this.reset = function() {
+        var now = new Date(), pad = function(n) { return String(n).padStart(2, '0') }
+        this.amount = ''
+        this.books = '24'
+        this.paidWith = 'Cash'
+        this.day = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate())
+        this.what = ''
+        this.tax = false
+        this.donor = { name: '', email: '', phone: '', line1: '', city: '', postal: '' }
+        this.dup = null
+        this.err = ''
+        this.saving = false
+      }
+      this.reset()
+      this.onpropchange = function(k, v) { if (k === 'show' && v) queueMicrotask(() => this.reset()) }
+      this.close = function() { this.emit('close') }
+      this.dupText = function() {
+        var d = this.dup
+        if (!d) return ''
+        var where = d.paid_with ? 'in person (' + d.paid_with + ')' : 'on the website'
+        return '$' + ((d.amount_cents || 0) / 100).toFixed(2) + ' was already recorded ' + where + ' on ' + d.occurred_at
+          + (d.what ? ' — ' + d.what : '') + ' (' + d.ref + '). Is this the same money?'
+      }
+      this.save = function(notDuplicate) {
+        var self = this
+        if (self.saving) return
+        var cents = Math.round(Number(String(self.amount).replace(',', '.').replace('$', '')) * 100)
+        var n = Number(String(self.books).trim() || 0)
+        if (!(cents > 0)) { self.err = 'Enter the amount'; return }
+        if (!Number.isInteger(n) || n < 0) { self.err = 'Enter a number of books'; return }
+        var d = self.donor
+        var body = { amount_cents: cents, paid_with: self.paidWith, books: n, occurred_at: self.day, what: self.what.trim(),
+          tax_receipt_requested: self.tax, not_duplicate: !!notDuplicate }
+        if (d.name.trim()) body.donor = { name: d.name.trim(), email: d.email.trim(), phone: d.phone.trim(),
+          address: { line1: d.line1.trim(), city: d.city.trim(), postal_code: d.postal.trim() } }
+        self.saving = true
+        self.err = ''
+        self.api.recordSankirtanSponsorship(body)
+          .then(function(row) {
+            self.toast && self.toast('Sponsorship recorded' + (row && row.books ? ' · ' + row.books + ' books added' : ''), 'success')
+            self.emit('saved', row)
+          })
+          .catch(function(e) {
+            if (e.status === 409 && e.body && e.body.duplicate_of) { self.dup = e.body.duplicate_of; return }
+            self.err = e.message || 'Could not record the sponsorship'
+          })
+          .finally(function() { self.saving = false })
+      }
+    </script>
+  </sankirtan-sponsorship-form>
+</define-element>

@@ -57,7 +57,9 @@ preloads:
   :error="sessionsErr"
   :canmanage="can('sankirtan:manage')"
   :canhandover="can('sankirtan:create') || can('sankirtan:manage')"
+  :sponsorstamp="sponsorStamp"
   :onreload="() => { loadSessions(); loadBooks() }"
+  :onrecordsponsor="() => sponsorFormOpen = true"
   :oncreateevent="e => eventFromSession(e.detail)">
 </sankirtan-sessions-tab>
 
@@ -128,8 +130,15 @@ preloads:
   :templeemail="templeEmail"
   :loading="donationsLoading"
   :error="donationsErr"
-  :onreload="loadDonations">
+  :onreload="loadDonations"
+  :onrecordsponsor="() => sponsorFormOpen = true">
 </sankirtan-donations-tab>
+
+<sankirtan-sponsorship-form
+  :show="sponsorFormOpen"
+  :onclose="() => sponsorFormOpen = false"
+  :onsaved="() => { sponsorFormOpen = false; sponsorStamp++; loadDonations() }">
+</sankirtan-sponsorship-form>
 
 <sankirtan-order-tab
   :active="activeTab === 'order'"
@@ -150,6 +159,7 @@ preloads:
 {% include components/sankirtan-events-tab.html %}
 {% include components/sankirtan-newsletter-tab.html %}
 {% include components/sankirtan-donations-tab.html %}
+{% include components/sankirtan-sponsorship-form.html %}
 {% include components/sankirtan-order-tab.html %}
 
 <script type="module">
@@ -325,7 +335,9 @@ preloads:
     newslettersLoaded: false,
     newslettersLoading: false,
     newslettersErr: null,
-    donations: [],           // website sponsorships (goloka's donations register)
+    donations: [],           // every sponsorship: website and in person (goloka's donations register)
+    sponsorFormOpen: false,  // the "Record a sponsorship" form
+    sponsorStamp: 0,         // bumped after a recording so the sessions tab reloads its counter
     donationsLoading: false,
     donationsErr: null,
     donationsTodo: 0,        // to verify + to send to the temple: the tab's counter

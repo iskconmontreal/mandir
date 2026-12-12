@@ -1,12 +1,12 @@
 <define-element>
-  <sankirtan-sessions-tab active:boolean="false" sessions:array books:array loading:boolean="false" error:string="" canmanage:boolean="false" canhandover:boolean="false">
+  <sankirtan-sessions-tab active:boolean="false" sessions:array books:array loading:boolean="false" error:string="" canmanage:boolean="false" canhandover:boolean="false" sponsorstamp:number="0">
     <style>:host { display: contents; }</style>
     <template>
       <section :if="active">
 
         <div :if="error" class="login-error" :text="error"></div>
 
-        <!-- Sponsored books: paid for by sponsors, given out through each session's "Sponsored given" -->
+        <!-- Sponsored books: paid for by sponsorships (Donations), given out through each session's "Sponsored given" -->
         <div :hidden="!sponsoredLoaded" style="margin-bottom:var(--s-lg)">
           <div style="display:flex; align-items:center; gap:var(--s-sm) var(--s-md); flex-wrap:wrap">
             <span>
@@ -18,10 +18,18 @@
                   : filterTo ? 'Until ' + fmtDay(filterTo + 'T00:00:00') : 'All time'"></span>
             </span>
             <button :if="canmanage" type="button" class="btn btn-outline btn-sm"
-              :onclick="openSponsorModal()">+ Sponsor paid</button>
+              :onclick="emit('recordsponsor')">+ Record sponsorship</button>
           </div>
-          <details :hidden="!sponsored.entries.length" style="margin-top:var(--s-xs)">
+          <details :hidden="!sponsored.entries.length && !sponsored.donations.length" style="margin-top:var(--s-xs)">
             <summary class="dim" style="cursor:pointer; font-size:var(--f-sm)">History</summary>
+            <div :each="dn in sponsored.donations"
+              style="display:flex; align-items:baseline; gap:var(--s-xs) var(--s-md); flex-wrap:wrap; font-size:var(--f-sm);
+                     padding:var(--s-xs) 0; border-bottom:1px solid var(--c-border)">
+              <span class="dim" style="min-width:5rem" :text="fmtDay(dn.occurred_at + 'T00:00:00')"></span>
+              <span style="font-weight:var(--f-wt-b)" :text="'+' + dn.books"></span>
+              <span style="flex:1; min-width:8rem" :text="[dn.what, '$' + ((dn.amount_cents || 0) / 100).toFixed(2)].filter(Boolean).join(' · ')"></span>
+              <span class="dim" :text="(dn.paid_with ? 'In person · ' + dn.paid_with : 'Website') + ' · ' + dn.ref"></span>
+            </div>
             <div :each="en in sponsored.entries"
               style="display:flex; align-items:baseline; gap:var(--s-xs) var(--s-md); flex-wrap:wrap; font-size:var(--f-sm);
                      padding:var(--s-xs) 0; border-bottom:1px solid var(--c-border)">
@@ -32,6 +40,8 @@
               <button :if="canmanage" type="button" class="btn-link" style="color:var(--c-err)"
                 :onclick="deleteSponsorEntry(en)">Delete</button>
             </div>
+            <button :if="canmanage" type="button" class="btn-link" style="font-size:var(--f-sm); margin-top:var(--s-xs)"
+              :onclick="openSponsorModal()">Correct the count</button>
           </details>
         </div>
 
@@ -228,9 +238,6 @@
               <div :if="canmanage" style="display:flex; align-items:center; gap:var(--s-sm); flex-wrap:wrap; margin-top:var(--s-md)">
                 <button type="button" class="btn btn-outline btn-sm"
                   :onclick.stop="openEditModal(sess)">Edit</button>
-                <button type="button" class="btn btn-outline btn-sm"
-                  title="A sponsor paid for books with this session's money"
-                  :onclick.stop="openSponsorModal(sess)">+ Sponsor paid</button>
                 <button :if="!isWeb(sess)" type="button" class="btn btn-outline btn-sm"
                   title="Open a new event for this day and place, ready for photos"
                   :onclick.stop="emit('createevent', { date: (sess.occurred_at || '').slice(0, 10), place: sess.location || '' })">Create event</button>
@@ -529,41 +536,39 @@
           </div>
         </div>
 
-        <!-- Sponsor paid: adds sponsored books (manager-only) -->
+        <!-- Correct the count: sponsored books with no money (manager-only) -->
         <div :if="showSponsorModal" class="modal-overlay"
           :onpointerdown="e => { _downOnBackdrop = (e.target === e.currentTarget) }"
           :onclick="e => { if (_downOnBackdrop && e.target === e.currentTarget) closeSponsorModal() }"
           :onkeydown.esc.document="closeSponsorModal()">
           <div class="modal">
             <div class="modal-header">
-              <h2>Sponsor paid</h2>
+              <h2>Correct the sponsored books</h2>
               <button class="modal-close" type="button" aria-label="Close"
                 :onclick="closeSponsorModal" :html="icon('close')"></button>
             </div>
             <form class="modal-body" :onsubmit.prevent="saveSponsor()">
-              <p :hidden="!sponsorFor" class="dim" style="font-size:var(--f-sm); margin:0 0 var(--s-md)"
-                :text="sponsorFor ? [fmtDay(sponsorFor.day + 'T00:00:00'), sponsorFor.who, sponsorFor.note].filter(Boolean).join(' · ') : ''"></p>
+              <p class="dim" style="font-size:var(--f-sm); margin:0 0 var(--s-md)">Adds books with no money: only to fix the count. A sponsor's money is recorded with “+ Record sponsorship”, which adds its books by itself.</p>
               <div class="form-row">
                 <div class="field">
                   <label for="sp-books">Number of books</label>
                   <input id="sp-books" type="text" inputmode="numeric" required
                     :value="sponsorBooks" :oninput="e => sponsorBooks = e.target.value">
                 </div>
-                <div class="field" :hidden="!!sponsorFor">
+                <div class="field">
                   <label for="sp-date">Date</label>
                   <input id="sp-date" type="date" required
                     :value="sponsorDate" :onchange="e => sponsorDate = e.target.value">
                 </div>
               </div>
-              <div class="field" :hidden="!!sponsorFor">
-                <label for="sp-note">Note (optional)</label>
-                <input id="sp-note" type="text" maxlength="500" placeholder="Who sponsored, or why"
+              <div class="field">
+                <label for="sp-note">Why (optional)</label>
+                <input id="sp-note" type="text" maxlength="500" placeholder="e.g. paid to the temple office"
                   :value="sponsorNote" :oninput="e => sponsorNote = e.target.value">
               </div>
               <div :hidden="!sponsorErr" class="login-error" :text="sponsorErr"></div>
               <button type="submit" class="btn btn-primary"
                 :disabled="savingSponsor" :text="savingSponsor ? 'Saving…' : 'Add'"></button>
-              <p :hidden="!!sponsorFor" class="dim" style="font-size:var(--f-sm); margin-top:var(--s-xs)">Enter the money as a normal session with a payment and no books.</p>
             </form>
           </div>
         </div>
@@ -594,9 +599,8 @@
       this.distributors = []
       this.distributorsLoaded = false
 
-      // Sponsored books: counter, history of sponsor entries, and each session's paid / given numbers.
-      this.sponsorFor = null   // { id, day, who, note } when the dialog is opened from a session
-      this.sponsored = { sponsored_books: 0, given_out: 0, left: 0, entries: [] }
+      // Sponsored books: counter, history (sponsorships and hand corrections), and each session's given number.
+      this.sponsored = { sponsored_books: 0, given_out: 0, left: 0, entries: [], donations: [] }
       this.sponsoredLoaded = false
       this.showSponsorModal = false
       this.sponsorBooks = '24'
@@ -614,19 +618,18 @@
         self._sponsoredKey = key
         self.api.get('/api/sankirtan/sponsored' + (key ? '?' + key : '')).then(function(r) {
           if (self._sponsoredKey !== key) return
-          self.sponsored = { sponsored_books: r.sponsored_books || 0, given_out: r.given_out || 0, left: r.left || 0, entries: r.entries || [] }
+          self.sponsored = { sponsored_books: r.sponsored_books || 0, given_out: r.given_out || 0, left: r.left || 0, entries: r.entries || [], donations: r.donations || [] }
           self.sponsoredLoaded = true
         }).catch(function() {})
       }
       // Deferred: reading state inside onpropchange would run in the parent's effect.
       this.onpropchange = function(k, v) {
-        if (k === 'active' && v) queueMicrotask(() => this.loadSponsored())
+        if ((k === 'active' && v) || (k === 'sponsorstamp' && v)) queueMicrotask(() => this.loadSponsored())
       }
-      this.openSponsorModal = function(sess) {
-        this.sponsorFor = sess ? { id: sess.id, day: (sess.occurred_at || '').slice(0, 10), who: sess.distributor_name || '', note: sess.note || '' } : null
+      this.openSponsorModal = function() {
         var now = new Date()
         var pad = function(n) { return String(n).padStart(2, '0') }
-        this.sponsorBooks = '24'
+        this.sponsorBooks = ''
         this.sponsorNote = ''
         this.sponsorDate = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate())
         this.sponsorErr = ''
@@ -643,14 +646,10 @@
         if (!Number.isInteger(n) || n <= 0) { self.sponsorErr = 'Enter a number of books above 0'; return }
         self.savingSponsor = true
         self.sponsorErr = ''
-        // From a session goloka takes the day and the note from it.
-        var fromSession = !!self.sponsorFor
-        var body = fromSession ? { books: n, session_id: self.sponsorFor.id }
-          : { books: n, note: self.sponsorNote.trim(), occurred_on: self.sponsorDate }
+        var body = { books: n, note: self.sponsorNote.trim(), occurred_on: self.sponsorDate }
         self.api.post('/api/sankirtan/sponsored', body)
           .then(function() {
             self.closeSponsorModal()
-            if (fromSession) self.emit('reload')
             self.toast && self.toast(n + ' sponsored book' + (n === 1 ? '' : 's') + ' added', 'success')
             self.loadSponsored()
           })
