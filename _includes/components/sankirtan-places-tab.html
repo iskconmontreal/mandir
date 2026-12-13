@@ -91,6 +91,8 @@
                 cite: 'Śrī Caitanya Mahāprabhu · Caitanya-bhāgavata, Antya 4.126',
                 credit: 'Map © OpenStreetMap contributors'
               })">Save picture</button>
+            <button :if="canedit && m.unpinned.length" type="button" class="btn btn-primary btn-sm" :class="{'btn-loading': organizing}" :disabled="organizing"
+              :onclick="organize(m)" :text="organizing ? 'Organizing…' : 'Organize places'"></button>
             <button :if="canedit" type="button" class="btn btn-sm" :class="editing ? 'btn-primary' : 'btn-outline'"
               :onclick="toggleEdit()" :text="editing ? 'Done' : 'Edit places'"></button>
           </div>
@@ -98,12 +100,21 @@
 
         <div class="card pl-map-card">
           <div class="pl-map" role="img" :aria-label="'Map of the places visited'"></div>
-          <div :if="!loading && !m.pinned && !mapErr" class="pl-map-note">No place is on the map yet.</div>
+          <div :if="organizing" class="pl-map-note">Claude is putting each place on the map. This takes about a minute.</div>
+          <div :if="!organizing && !loading && !m.pinned && !mapErr" class="pl-map-note"
+            :text="canedit ? 'No place is on the map yet. Choose Organize places.' : 'No place is on the map yet.'"></div>
           <div :if="mapErr" class="pl-map-note" :text="mapErr"></div>
         </div>
 
+        <div :if="organized && !organizing" class="card pl-edit">
+          <div :text="organized.pinned.length + (organized.pinned.length === 1 ? ' place' : ' places') + ' put on the map.' + (organized.skipped.length ? ' Not placed:' : '')"></div>
+          <ul :if="organized.skipped.length" class="pl-fine">
+            <li :each="k in organized.skipped" :text="k.label + (k.reason ? ' — ' + k.reason : '')"></li>
+          </ul>
+        </div>
+
         <div :if="editing" class="card pl-edit">
-          <div :text="m.unpinned.length ? m.unpinned.length + (m.unpinned.length === 1 ? ' place is' : ' places are') + ' not on the map yet. Ask Claude to pin them, or open one and choose Put on map.' : 'Every place is on the map.'"></div>
+          <div :text="m.unpinned.length ? m.unpinned.length + (m.unpinned.length === 1 ? ' place is' : ' places are') + ' not on the map yet. Choose Organize places, or open one and choose Put on map.' : 'Every place is on the map.'"></div>
           <div class="pl-fine">Map search by <a href="https://www.openstreetmap.org/" target="_blank" rel="noopener">OpenStreetMap</a>
             (<a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noopener">usage policy</a>). Nothing is saved until you choose Save pin.</div>
         </div>
@@ -215,6 +226,8 @@
       this.pinBusy = false
       this.pinErr = ''
       this.mapErr = ''
+      this.organizing = false
+      this.organized = null
 
 
       // Leaflet objects stay out of reactive state.
@@ -441,6 +454,25 @@
           if (!Object.keys(next[k]).length) delete next[k]
         })
         this.saveDir(next)
+      }
+      this.organize = function(m) {
+        var self = this
+        if (!this.api.organizePlaces) { this.toast('Mandir was just updated: refresh the page, then try again', 'error'); return }
+        var asks = m.unpinned.map(function(p) { return { key: p.key, label: p.kind === 'temple' ? 'ISKCON Montréal temple' : p.label, titles: (p.titles || []).slice(0, 3) } })
+        this.cancelAction()
+        this.organized = null
+        this.organizing = true
+        this.api.organizePlaces(asks).then(function(res) {
+          self.organized = {
+            pinned: (res.pinned || []).map(function(p) { return { label: p.label, town: p.town } }),
+            skipped: (res.skipped || []).map(function(k) { return { label: k.label, reason: k.reason } }),
+          }
+          self.organizing = false
+          self.emit('organized')
+        }, function(e) {
+          self.organizing = false
+          self.toast(e.message || 'Could not organize the places', 'error')
+        })
       }
       this.leaveOff = function(p) {
         var next = plainDir(this.directory)

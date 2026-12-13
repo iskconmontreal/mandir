@@ -116,7 +116,8 @@ preloads:
   :loading="(!sessionsLoaded && !sessionsErr) || (!eventsLoaded && !eventsErr)"
   :canedit="can('settings:manage')"
   :onaliases="e => savePlaceAliases(e.detail)"
-  :ondirectory="e => savePlacesDir(e.detail)">
+  :ondirectory="e => savePlacesDir(e.detail)"
+  :onorganized="() => loadOrgSettings()">
 </sankirtan-places-tab>
 
 <sankirtan-events-tab
