@@ -1,0 +1,590 @@
+<define-element>
+  <sankirtan-places-tab active:boolean="false" sessions:array events:array aliases:object directory:object loading:boolean="false" canedit:boolean="false">
+    <style>
+      :host { display: contents; }
+      .pl-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s-md); flex-wrap: wrap; margin-bottom: var(--s-md); }
+      .pl-figures { font-size: var(--f-lg); }
+      .pl-figures b { font-weight: var(--f-wt-b); }
+      .pl-also { font-size: var(--f-sm); margin-top: var(--s-xs); }
+      .pl-tools { display: flex; gap: var(--s-sm); }
+      .pl-map-card { position: relative; padding: 0; overflow: hidden; }
+      .pl-map { height: min(30rem, 62vh); isolation: isolate; z-index: 0; background: var(--c-bg); }
+      .pl-map .leaflet-tile-pane { filter: grayscale(1) contrast(.9) brightness(1.04); }
+      .pl-map .leaflet-tooltip { font: inherit; font-size: var(--f-sm); border-radius: var(--r-sm); box-shadow: var(--sh-md); }
+      .pl-map-note {
+        position: absolute; left: var(--s-md); right: var(--s-md); bottom: var(--s-md); z-index: 1;
+        padding: var(--s-sm) var(--s-md); border-radius: var(--r-sm);
+        background: var(--c-surface); box-shadow: var(--sh-md); font-size: var(--f-sm); text-align: center;
+      }
+      .pl-quote { margin: var(--s-lg) auto var(--s-xl); max-width: 36rem; text-align: center; color: var(--c-text-dim); }
+      .pl-quote p { margin: 0; font-style: italic; }
+      .pl-quote cite { display: block; margin-top: var(--s-xs); font-size: var(--f-xs); font-style: normal; letter-spacing: .02em; }
+      .pl-edit { margin-top: var(--s-md); font-size: var(--f-sm); }
+      .pl-edit-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-md); flex-wrap: wrap; }
+      .pl-fine { font-size: var(--f-xs); color: var(--c-text-dim); margin-top: var(--s-xs); }
+      .pl-fine a { color: inherit; }
+      .pl-review { margin: var(--s-sm) 0; max-height: 22rem; overflow: auto; }
+      .pl-review-row { display: flex; align-items: center; gap: var(--s-sm); padding: var(--s-xs) 0; border-top: 1px solid var(--c-border); }
+      .pl-review-row:first-child { border-top: 0; }
+      .pl-review-name { flex: 1; min-width: 0; }
+      .pl-town { margin-bottom: var(--s-lg); }
+      .pl-town-head { display: flex; justify-content: space-between; gap: var(--s-md); }
+      .pl-card { padding: 0 var(--s-md); }
+      .pl-row + .pl-row { border-top: 1px solid var(--c-border); }
+      .pl-row-head { display: flex; align-items: center; gap: var(--s-sm); }
+      .pl-row-main {
+        flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-md);
+        min-height: var(--h-tap); padding: var(--s-sm) 0;
+        background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer;
+      }
+      .pl-row-main:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; border-radius: var(--r-sm); }
+      .pl-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+      .pl-name { font-weight: var(--f-wt-b); }
+      .pl-sub { font-size: var(--f-sm); }
+      .pl-count { white-space: nowrap; font-size: var(--f-sm); }
+      .pl-chev { display: inline-flex; width: 1rem; height: 1rem; color: var(--c-text-dim); transition: transform .15s; }
+      .pl-chev-open { transform: rotate(90deg); }
+      .pl-dot { width: var(--s-sm); height: var(--s-sm); border-radius: 50%; flex-shrink: 0; background: var(--c-accent); }
+      .pl-dot-off { background: none; border: 1px dashed var(--c-text-dim); }
+      .pl-dot-home { background: var(--c-cat-saffron); }
+      .pl-detail { padding: 0 0 var(--s-md) var(--s-md); font-size: var(--f-sm); }
+      .pl-outing { display: flex; gap: var(--s-md); padding: var(--s-xs) 0; }
+      .pl-outing-date { min-width: 9rem; }
+      .pl-outing-what { flex: 1; min-width: 0; }
+      .pl-actions { display: flex; flex-wrap: wrap; gap: var(--s-xs) var(--s-md); align-items: center; margin-top: var(--s-sm); }
+      .pl-link { background: none; border: 0; padding: var(--s-xs) 0; font: inherit; font-size: var(--f-sm); color: var(--c-accent); cursor: pointer; }
+      .pl-link:hover { text-decoration: underline; }
+      .pl-link-dim { color: var(--c-text-dim); }
+      .pl-kind { font: inherit; font-size: var(--f-sm); padding: var(--s-xs) var(--s-sm); }
+      .pl-form { display: flex; gap: var(--s-sm); align-items: center; flex-wrap: wrap; margin-top: var(--s-sm); }
+      .pl-input { flex: 1; min-width: 12rem; font: inherit; padding: var(--s-xs) var(--s-sm); }
+      .pl-variant { display: flex; align-items: center; justify-content: space-between; gap: var(--s-sm); padding: var(--s-xs) 0; }
+      .pl-hint { margin: 0 0 var(--s-md); padding: var(--s-sm) var(--s-md); border-radius: var(--r-sm); background: var(--c-hl-bg); color: var(--c-hl-text); font-size: var(--f-sm); display: flex; justify-content: space-between; gap: var(--s-md); }
+      @media (max-width: 48rem) {
+        .pl-map { height: 78vw; }
+        .pl-figures { font-size: var(--f-md); }
+        .pl-tools { width: 100%; }
+        .pl-tools .btn { flex: 1; }
+        .pl-outing { flex-wrap: wrap; gap: 0 var(--s-sm); }
+        .pl-outing-date { min-width: 0; width: 100%; }
+        .pl-input { min-width: 0; font-size: var(--f-md); }
+      }
+    </style>
+    <template>
+      <section :hidden="!active" :scope="{m: model()}">
+        <div :fx="drawMap(m, active, review, pinHit)"></div>
+
+        <div class="pl-head">
+          <div>
+            <div class="pl-figures" :hidden="loading">
+              <b :text="m.totals.places"></b><span :text="m.totals.places === 1 ? ' place' : ' places'"></span>
+              <span :if="m.totals.towns"><span> in </span><b :text="m.totals.towns"></b><span :text="m.totals.towns === 1 ? ' town' : ' towns'"></span></span>
+              <span class="dim"> · </span><b :text="m.totals.outings"></b><span :text="m.totals.outings === 1 ? ' outing' : ' outings'"></span>
+            </div>
+            <div class="pl-figures dim" :hidden="!loading">Loading…</div>
+            <div class="pl-also dim" :hidden="loading || !(m.totals.temple || m.totals.online)"
+              :text="'Counted apart: ' + [m.totals.temple ? m.totals.temple + (m.totals.temple === 1 ? ' day' : ' days') + ' at the temple' : '', m.totals.online ? m.totals.online + (m.totals.online === 1 ? ' day' : ' days') + ' online' : ''].filter(Boolean).join(' and ')"></div>
+          </div>
+          <div class="pl-tools">
+            <button type="button" class="btn btn-outline btn-sm" :disabled="!m.pinned"
+              title="A picture of the map to share"
+              :onclick="savePicture({
+                title: 'Spreading Kṛṣṇa consciousness across Québec',
+                sub: ['ISKCON Montréal sankirtan', m.totals.places + ' places', m.totals.towns ? m.totals.towns + ' towns' : '', m.totals.outings + ' outings', m.first.slice(0, 4) === m.last.slice(0, 4) ? m.last.slice(0, 4) : m.first.slice(0, 4) + '–' + m.last.slice(0, 4)].filter(Boolean).join('  ·  '),
+                quote: '“In as many towns and villages as there are on the surface of the earth, My holy name will be preached.”',
+                cite: 'Śrī Caitanya Mahāprabhu · Caitanya-bhāgavata, Antya 4.126',
+                credit: 'Map © OpenStreetMap contributors'
+              })">Save picture</button>
+            <button :if="canedit" type="button" class="btn btn-sm" :class="editing ? 'btn-primary' : 'btn-outline'"
+              :onclick="toggleEdit()" :text="editing ? 'Done' : 'Edit places'"></button>
+          </div>
+        </div>
+
+        <div class="card pl-map-card">
+          <div class="pl-map" role="img" :aria-label="'Map of the places visited'"></div>
+          <div :if="!loading && !m.pinned && !mapErr" class="pl-map-note"
+            :text="canedit ? 'No place is on the map yet. Choose Edit places, then Find them on the map.' : 'No place is on the map yet.'"></div>
+          <div :if="mapErr" class="pl-map-note" :text="mapErr"></div>
+        </div>
+
+        <div :if="editing" class="card pl-edit">
+          <div :if="!review.length" class="pl-edit-row">
+            <span :text="m.unpinned.length ? m.unpinned.length + (m.unpinned.length === 1 ? ' place is' : ' places are') + ' not on the map yet.' : 'Every place is on the map.'"></span>
+            <button :if="m.unpinned.length" type="button" class="btn btn-outline btn-sm" :onclick="findAll(m)">Find them on the map</button>
+          </div>
+          <div :if="review.length">
+            <div :text="reviewBusy ? 'Searching the map… ' + reviewDone + ' of ' + review.length : 'Check each answer. Untick any that is wrong — you can place it by hand afterwards.'"></div>
+            <div class="pl-review">
+              <label :each="r in review" class="pl-review-row">
+                <input type="checkbox" :checked="r.keep" :disabled="!r.hit" :onchange="e => setKeep(r.key, e.target.checked)">
+                <span class="pl-review-name" :text="r.label"></span>
+                <span class="dim" :text="r.state === 'waiting' ? '…' : r.state === 'searching' ? 'searching…' : r.hit ? [r.hit.town, r.hit.region].filter(Boolean).join(', ') + (r.hit.precise ? '' : ' · town only') : 'not found'"></span>
+              </label>
+            </div>
+            <div class="pl-edit-row">
+              <span></span>
+              <span class="pl-tools">
+                <button type="button" class="btn btn-outline btn-sm" :onclick="cancelReview()">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" :disabled="reviewBusy || !review.some(r => r.keep)" :onclick="saveReview()"
+                  :text="'Save ' + review.filter(r => r.keep).length + (review.filter(r => r.keep).length === 1 ? ' place' : ' places')"></button>
+              </span>
+            </div>
+          </div>
+          <div class="pl-fine">Searches <a href="https://www.openstreetmap.org/" target="_blank" rel="noopener">OpenStreetMap</a>, one place a second as its
+            <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noopener">usage policy</a> asks. Nothing is saved until you choose Save.</div>
+        </div>
+
+        <blockquote class="pl-quote">
+          <p>“In as many towns and villages as there are on the surface of the earth, My holy name will be preached.”</p>
+          <cite>Śrī Caitanya Mahāprabhu · Caitanya-bhāgavata, Antya 4.126</cite>
+        </blockquote>
+
+        <div :if="mergeFrom" class="pl-hint">
+          <span :text="'Merging “' + mergeFrom.label + '” — choose the place it is the same as.'"></span>
+          <button type="button" class="pl-link" :onclick="cancelAction()">Cancel</button>
+        </div>
+
+        <div :each="g in m.groups" class="pl-town">
+          <div class="section-label pl-town-head">
+            <span :text="{ temple: 'Not counted as places', none: 'Not on the map yet' }[g.id] || (g.town + (g.far && g.region && g.region !== g.town ? ', ' + g.region : ''))"></span>
+            <span class="dim" :text="g.id === 'temple' ? '' : g.visits + (g.visits === 1 ? ' outing' : ' outings')"></span>
+          </div>
+          <div class="card pl-card">
+            <div :each="p in g.places" class="pl-row" :data-key="p.key">
+              <div class="pl-row-head">
+                <button type="button" class="pl-row-main" :aria-expanded="expandedKey === p.key ? 'true' : 'false'" :onclick="toggle(p.key)">
+                  <span class="pl-dot" :class="{'pl-dot-off': p.lat == null, 'pl-dot-home': p.kind === 'temple'}" aria-hidden="true"></span>
+                  <span class="pl-row-text">
+                    <span class="pl-name" :text="{ temple: 'At the temple', online: 'Online', street: 'On the street — place not noted' }[p.kind] || p.name"></span>
+                    <span class="pl-sub dim" :text="p.kind === 'out' ? [p.titles.slice(0, 2).join(' · '), !p.town && p.area ? p.area : ''].filter(Boolean).join(' · ') : p.kind === 'online' ? p.variants.slice(0, 4).join(' · ') : ''"></span>
+                  </span>
+                  <span class="pl-count dim" :text="p.visits + (p.kind === 'temple' || p.kind === 'online' ? (p.visits === 1 ? ' day' : ' days') : (p.visits === 1 ? ' outing' : ' outings'))"></span>
+                  <span class="pl-chev" :class="{'pl-chev-open': expandedKey === p.key}" :html="icon('chevron_right')" aria-hidden="true"></span>
+                </button>
+                <button :if="mergeFrom && mergeFrom.key !== p.key && p.kind === 'out'" type="button" class="btn btn-outline btn-sm" :onclick="mergeInto(p)">Same place</button>
+              </div>
+
+              <div :if="expandedKey === p.key" class="pl-detail">
+                <div :each="o in p.outings.slice(0, 12)" class="pl-outing">
+                  <span class="pl-outing-date" :text="(d => d(o.from) + (o.to !== o.from ? ' – ' + d(o.to) : ''))(x => new Date(x + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))"></span>
+                  <span class="pl-outing-what" :text="o.titles.filter(t => !/^(book distribution|book box)/i.test(t)).join(' · ')"></span>
+                  <span class="dim" :text="o.books ? o.books + (o.books === 1 ? ' book' : ' books') : ''"></span>
+                </div>
+                <div :if="p.outings.length > 12" class="pl-fine" :text="'and ' + (p.outings.length - 12) + ' earlier'"></div>
+                <div class="pl-fine" :text="[p.town ? 'On the map at ' + [p.town, p.region].filter(Boolean).join(', ') + (p.precise ? '' : ' (town)') : '', p.kind === 'out' && p.variants.length > 1 ? 'Written as ' + p.variants.join(' · ') : ''].filter(Boolean).join('. ')"></div>
+
+                <div :if="editing && p.kind !== 'out'">
+                  <div :each="v in p.variants" class="pl-variant">
+                    <span :text="v"></span>
+                    <select class="pl-kind" :aria-label="'What “' + v + '” is'" :onchange="e => setKind([places.spellKey(v)], e.target.value)">
+                      <option value="out">A place in the world</option>
+                      <option value="temple" :selected="p.kind === 'temple'">At the temple</option>
+                      <option value="online" :selected="p.kind === 'online'">Online</option>
+                      <option value="street" :selected="p.kind === 'street'">No place noted</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="pl-actions">
+                  <button :if="p.lat != null" type="button" class="pl-link" :onclick="showOnMap(p.key)">Show on map</button>
+                  <button :if="editing && p.kind === 'out' && !mergeFrom" type="button" class="pl-link" :onclick="startRename(p)">Rename</button>
+                  <button :if="editing && p.kind === 'out' && !mergeFrom" type="button" class="pl-link" :onclick="startMerge(p)">Merge with…</button>
+                  <button :if="editing && (p.kind === 'out' || p.kind === 'temple')" type="button" class="pl-link" :onclick="startPin(p)" :text="p.lat == null ? 'Put on map' : 'Move pin'"></button>
+                  <button :if="editing && p.lat != null" type="button" class="pl-link pl-link-dim" :onclick="removePin(p)">Remove pin</button>
+                  <button :if="editing && p.kind === 'out' && p.members.some(k => Object.prototype.hasOwnProperty.call(aliases || {}, k))" type="button" class="pl-link pl-link-dim"
+                    title="Forget renames and merges for this place" :onclick="resetPlace(p)">Undo merges</button>
+                  <select :if="editing && p.kind === 'out'" class="pl-kind" aria-label="What this place is" :onchange="e => setKind(p.members, e.target.value)">
+                    <option value="out" selected>A place in the world</option>
+                    <option value="temple">At the temple</option>
+                    <option value="online">Online</option>
+                    <option value="street">No place noted</option>
+                  </select>
+                </div>
+
+                <div :if="renaming === p.key" class="pl-form">
+                  <input class="pl-input" type="text" aria-label="New name" :value="p.label" autofocus
+                    :oninput="e => setDraft(e.target.value)"
+                    :onkeydown="e => { if (e.key === 'Enter') commitRename(p); if (e.key === 'Escape') cancelAction() }">
+                  <button type="button" class="btn btn-primary btn-sm" :onclick="commitRename(p)">Save</button>
+                  <button type="button" class="btn btn-outline btn-sm" :onclick="cancelAction()">Cancel</button>
+                </div>
+
+                <div :if="pinFor === p.key">
+                  <div class="pl-form">
+                    <input class="pl-input" type="text" aria-label="Search the map for" placeholder="Name and town, e.g. Square Phillips, Montréal"
+                      :value="draft" :oninput="e => setDraft(e.target.value)" :onkeydown="e => { if (e.key === 'Enter') findPin(); if (e.key === 'Escape') cancelAction() }">
+                    <button type="button" class="btn btn-outline btn-sm" :class="{'btn-loading': pinBusy}" :disabled="pinBusy" :onclick="findPin()">Find</button>
+                  </div>
+                  <div class="pl-fine" :text="pinBusy ? 'Searching…' : pinHit ? 'Found: ' + [pinHit.town, pinHit.region].filter(Boolean).join(', ') + (pinHit.precise ? '' : ' (the town only)') + ' — shown dashed on the map.' : pinErr"></div>
+                  <div class="pl-form">
+                    <button type="button" class="btn btn-primary btn-sm" :disabled="!pinHit" :onclick="savePin(p)">Save pin</button>
+                    <button type="button" class="btn btn-outline btn-sm" :onclick="cancelAction()">Cancel</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div :if="!loading && m.noPlace" class="pl-fine" :text="m.noPlace + (m.noPlace === 1 ? ' session has' : ' sessions have') + ' no place noted. Add it in Sessions and it will appear here.'"></div>
+      </section>
+    </template>
+    <script>
+      this.editing = false
+      this.expandedKey = ''
+      this.mergeFrom = null
+      this.renaming = ''
+      this.pinFor = ''
+      this.draft = ''
+      this.pinHit = null
+      this.pinBusy = false
+      this.pinErr = ''
+      this.review = []
+      this.reviewBusy = false
+      this.reviewDone = 0
+      this.mapErr = ''
+
+      // Leaflet objects stay out of reactive state.
+      var lmap = null, layer = null, markers = {}, lastPins = [], fittedSig = '', leafletReady = null
+      var LEAFLET = '{{ "/lib/leaflet/" | relative_url }}'
+
+      function loadLeaflet() {
+        if (window.L) return Promise.resolve(window.L)
+        if (leafletReady) return leafletReady
+        leafletReady = new Promise(function(resolve, reject) {
+          var css = document.createElement('link')
+          css.rel = 'stylesheet'
+          css.href = LEAFLET + 'leaflet.css'
+          document.head.appendChild(css)
+          var js = document.createElement('script')
+          js.src = LEAFLET + 'leaflet.js'
+          js.onload = function() { resolve(window.L) }
+          js.onerror = function() { leafletReady = null; reject(new Error('The map could not load. Check the connection and reopen the tab.')) }
+          document.head.appendChild(js)
+        })
+        return leafletReady
+      }
+
+      // Plain copies: sprae proxies carry their own keys.
+      function plainAliases(a) {
+        var o = {}
+        Object.keys(a || {}).forEach(function(k) { if (/^[a-z0-9@]/.test(k) && typeof a[k] === 'string') o[k] = a[k] })
+        return o
+      }
+      function plainDir(d) {
+        var o = {}
+        Object.keys(d || {}).forEach(function(k) {
+          var v = d[k]
+          if (!/^[a-z0-9@]/.test(k) || !v || typeof v !== 'object') return
+          var e = {}
+          ;['lat', 'lng', 'town', 'region', 'kind', 'precise'].forEach(function(f) { if (v[f] != null && v[f] !== '') e[f] = v[f] })
+          o[k] = e
+        })
+        return o
+      }
+      function plainHit(h) {
+        return h ? { lat: h.lat, lng: h.lng, town: h.town || '', region: h.region || '', precise: !!h.precise } : null
+      }
+      function tok(name, fallback) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+      }
+
+      this.model = function() {
+        var P = this.places
+        var b = P.buildPlaces({ sessions: this.sessions || [], events: this.events || [], aliases: plainAliases(this.aliases), directory: plainDir(this.directory) })
+        var byTown = {}, out = b.places.filter(function(p) { return p.kind === 'out' })
+        out.forEach(function(p) {
+          var id = p.lat == null ? 'none' : 'town:' + (p.town || p.region || '?').toLowerCase()
+          var g = byTown[id] || (byTown[id] = { id: id, town: p.town || p.region, region: p.region, far: !P.inQuebecView(p), places: [], visits: 0 })
+          g.places.push(p)
+          g.visits += p.visits
+        })
+        var groups = Object.values(byTown).sort(function(a, z) {
+          return (a.id === 'none') - (z.id === 'none') || a.far - z.far || z.visits - a.visits || a.town.localeCompare(z.town)
+        })
+        var others = ['temple', 'online', 'street'].map(function(k) { return b.places.find(function(p) { return p.kind === k }) }).filter(Boolean)
+        if (others.length) groups.push({ id: 'temple', places: others, visits: 0 })
+        var dated = out.length ? out : b.places
+        return {
+          groups: groups, totals: b.totals, noPlace: b.noPlace,
+          pinned: b.places.filter(function(p) { return p.lat != null && (p.kind === 'out' || p.kind === 'temple') }).length,
+          unpinned: b.places.filter(function(p) { return p.lat == null && (p.kind === 'out' || p.kind === 'temple') && !/airplane|avion|flight|vol\b/i.test(p.label) }),
+          pins: b.places.filter(function(p) { return p.lat != null && (p.kind === 'out' || p.kind === 'temple') })
+            .map(function(p) { return { key: p.key, name: p.kind === 'temple' ? '' : p.name, town: p.town, visits: p.visits, home: p.kind === 'temple', lat: p.lat, lng: p.lng, near: P.inQuebecView(p) } }),
+          first: dated.reduce(function(d, p) { return !d || p.first < d ? p.first : d }, '') || '',
+          last: dated.reduce(function(d, p) { return p.last > d ? p.last : d }, '') || '',
+        }
+      }
+
+      // Runs as an effect: reads its arguments now, draws once Leaflet is there.
+      this.drawMap = function(m, active, review, pinHit) {
+        if (!active) return
+        var pins = m.pins.map(function(p) { return { key: p.key, name: p.name, town: p.town, visits: p.visits, home: p.home, lat: p.lat, lng: p.lng, near: p.near } })
+        var ghosts = (review || []).filter(function(r) { return r.keep && r.hit }).map(function(r) { return { lat: r.hit.lat, lng: r.hit.lng, name: r.label } })
+        if (pinHit) ghosts.push({ lat: pinHit.lat, lng: pinHit.lng, name: '', fly: true })
+        var el = this.host && this.host.querySelector('.pl-map')
+        var self = this
+        loadLeaflet().then(function(L) { render(L, el, pins, ghosts, self) }, function(e) { self.mapErr = e.message })
+      }
+
+      function tipFor(p, home) {
+        var box = document.createElement('div')
+        var b = document.createElement('strong')
+        b.textContent = home ? 'ISKCON Montréal temple' : p.name
+        box.appendChild(b)
+        if (!home) {
+          box.appendChild(document.createElement('br'))
+          box.appendChild(document.createTextNode([p.town, p.visits + (p.visits === 1 ? ' outing' : ' outings')].filter(Boolean).join(' · ')))
+        }
+        return box
+      }
+
+      function render(L, el, pins, ghosts, self) {
+        if (!el) return
+        if (!lmap) {
+          lmap = L.map(el, { scrollWheelZoom: false, zoomSnap: 0.5, minZoom: 3 })
+          L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 18, crossOrigin: 'anonymous',
+            attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+          }).addTo(lmap)
+          lmap.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>')
+          layer = L.layerGroup().addTo(lmap)
+          lmap.setView([45.9, -73.3], 7)
+        }
+        lmap.invalidateSize()
+        layer.clearLayers()
+        markers = {}
+        lastPins = pins
+        var accent = tok('--c-accent', '#6b5ce7'), home = tok('--c-cat-saffron', '#e08a1e'), white = tok('--c-white', '#fff')
+        pins.slice().sort(function(a, z) { return z.visits - a.visits }).forEach(function(p) {
+          var mk = L.circleMarker([p.lat, p.lng], {
+            radius: p.home ? 9 : 5 + 2 * Math.sqrt(p.visits),
+            color: white, weight: 1.5, fillColor: p.home ? home : accent, fillOpacity: p.home ? 0.95 : 0.78,
+          })
+          mk.bindTooltip(tipFor(p, p.home), { direction: 'top', offset: [0, -6] })
+          mk.on('click', function() { self.focusPlace(p.key) })
+          layer.addLayer(mk)
+          markers[p.key] = mk
+        })
+        ghosts.forEach(function(g) {
+          layer.addLayer(L.circleMarker([g.lat, g.lng], { radius: 8, color: accent, weight: 2, dashArray: '3 3', fill: false }))
+          if (g.fly) lmap.flyTo([g.lat, g.lng], Math.max(lmap.getZoom(), 12), { duration: 0.6 })
+        })
+        // Fit Québec and nearby once, and again whenever the set of pins changes.
+        var near = pins.filter(function(p) { return p.near })
+        var sig = near.map(function(p) { return p.key + p.lat + p.lng }).join('|')
+        if (sig !== fittedSig && near.length) {
+          fittedSig = sig
+          lmap.fitBounds(L.latLngBounds(near.map(function(p) { return [p.lat, p.lng] })), { padding: [32, 32], maxZoom: 11 })
+        }
+      }
+
+      this.focusPlace = function(key) {
+        this.expandedKey = key
+        var row = this.host.querySelector('[data-key="' + CSS.escape(key) + '"]')
+        if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      }
+      this.showOnMap = function(key) {
+        var mk = markers[key]
+        if (!lmap || !mk) return
+        this.host.querySelector('.pl-map').scrollIntoView({ block: 'center', behavior: 'smooth' })
+        lmap.flyTo(mk.getLatLng(), Math.max(lmap.getZoom(), 12), { duration: 0.6 })
+        setTimeout(function() { mk.openTooltip() }, 700)
+      }
+      this.toggle = function(key) { this.expandedKey = this.expandedKey === key ? '' : key }
+      this.toggleEdit = function() { this.cancelAction(); this.cancelReview(); this.editing = !this.editing }
+
+      this.cancelAction = function() {
+        this.pinBusy = false
+        this.mergeFrom = null
+        this.renaming = ''
+        this.pinFor = ''
+        this.pinHit = null
+        this.pinErr = ''
+        this.draft = ''
+      }
+      this.setDraft = function(v) { this.draft = v }
+
+      this.saveAliases = function(next) { this.cancelAction(); this.emit('aliases', next) }
+      this.saveDir = function(next) { this.cancelAction(); this.emit('directory', next) }
+
+      this.startRename = function(p) { this.cancelAction(); this.renaming = p.key; this.draft = p.label }
+      this.commitRename = function(p) {
+        var name = (this.draft || '').trim()
+        if (!name || name === p.label) { this.cancelAction(); return }
+        var next = plainAliases(this.aliases)
+        p.members.forEach(function(k) { next[k] = name })
+        // Anything already pointing at the old name follows the new one.
+        Object.keys(next).forEach(function(k) { if (next[k] === p.label) next[k] = name })
+        this.saveAliases(next)
+      }
+      this.startMerge = function(p) { this.cancelAction(); this.mergeFrom = { key: p.key, label: p.label, members: p.members.slice() } }
+      this.mergeInto = function(target) {
+        var next = plainAliases(this.aliases)
+        this.mergeFrom.members.forEach(function(k) { if (k !== target.key) next[k] = target.label })
+        this.saveAliases(next)
+      }
+      this.resetPlace = function(p) {
+        var next = plainAliases(this.aliases)
+        p.members.forEach(function(k) { delete next[k] })
+        this.saveAliases(next)
+      }
+      this.setKind = function(keys, kind) {
+        var next = plainDir(this.directory)
+        keys.forEach(function(k) { next[k] = next[k] || {}; next[k].kind = kind })
+        this.saveDir(next)
+      }
+
+      this.startPin = function(p) {
+        this.cancelAction()
+        this.pinFor = p.key
+        this.draft = p.kind === 'temple' ? '1626 Boulevard Pie-IX, Montréal' : p.label
+      }
+      this.findPin = function() {
+        var self = this, q = (this.draft || '').trim()
+        if (!q || this.pinBusy) return
+        this.pinBusy = true
+        this.pinErr = ''
+        this.pinHit = null
+        this.places.locate(q).then(function(hit) {
+          self.pinHit = plainHit(hit)
+          self.pinErr = hit ? '' : 'Nothing found. Try the name with its town, or just the town.'
+        }, function(e) {
+          self.pinErr = e.message || 'The map search did not answer. Try again in a moment.'
+        }).then(function() { self.pinBusy = false })
+      }
+      this.savePin = function(p) {
+        var hit = plainHit(this.pinHit)
+        if (!hit) return
+        var next = plainDir(this.directory)
+        next[p.key] = Object.assign(next[p.key] || {}, hit)
+        this.saveDir(next)
+      }
+      this.removePin = function(p) {
+        var next = plainDir(this.directory)
+        ;[p.key].concat(p.members).forEach(function(k) {
+          if (!next[k]) return
+          ;['lat', 'lng', 'town', 'region', 'precise'].forEach(function(f) { delete next[k][f] })
+          if (!Object.keys(next[k]).length) delete next[k]
+        })
+        this.saveDir(next)
+      }
+
+      // Look up every place not yet on the map, one a second; nothing is saved until reviewed.
+      this.findAll = function(m) {
+        var self = this
+        var list = m.unpinned.map(function(p) { return { key: p.key, label: p.kind === 'temple' ? '1626 Boulevard Pie-IX, Montréal' : p.label, hit: null, keep: false, state: 'waiting' } })
+        if (!list.length) return
+        this.cancelAction()
+        this.review = list
+        this.reviewBusy = true
+        this.reviewDone = 0
+        var patch = function(key, change) {
+          self.review = self.review.map(function(r) {
+            var row = { key: r.key, label: r.label, hit: plainHit(r.hit), keep: r.keep, state: r.state }
+            return r.key === key ? Object.assign(row, change) : row
+          })
+        }
+        var keys = list.map(function(r) { return r.key }), labels = list.map(function(r) { return r.label })
+        ;(async function() {
+          for (var i = 0; i < keys.length; i++) {
+            if (!self.reviewBusy) return
+            patch(keys[i], { state: 'searching' })
+            var hit = null
+            try { hit = plainHit(await self.places.locate(labels[i])) } catch (e) { hit = null }
+            if (!self.reviewBusy) return
+            patch(keys[i], { state: 'done', hit: hit, keep: !!hit })
+            self.reviewDone = i + 1
+          }
+          self.reviewBusy = false
+        })()
+      }
+      this.setKeep = function(key, on) {
+        this.review = this.review.map(function(r) {
+          return { key: r.key, label: r.label, hit: plainHit(r.hit), keep: r.key === key ? on : r.keep, state: r.state }
+        })
+      }
+      this.cancelReview = function() { this.reviewBusy = false; this.review = [] }
+      this.saveReview = function() {
+        var next = plainDir(this.directory)
+        this.review.forEach(function(r) { if (r.keep && r.hit) next[r.key] = Object.assign(next[r.key] || {}, plainHit(r.hit)) })
+        this.review = []
+        this.saveDir(next)
+      }
+
+      // A picture of the map as it is on screen, with a title and the OpenStreetMap credit.
+      this.savePicture = function(copy) {
+        if (!lmap) return
+        var el = this.host.querySelector('.pl-map')
+        var size = lmap.getSize(), W = size.x, H = size.y, k = 2, pad = 32, headH = 96, footH = 92
+        var font = tok('--f-sans', 'system-ui, sans-serif')
+        var c = document.createElement('canvas')
+        c.width = W * k
+        c.height = (H + headH + footH) * k
+        var x = c.getContext('2d')
+        x.scale(k, k)
+        x.fillStyle = tok('--c-surface', '#fff')
+        x.fillRect(0, 0, W, H + headH + footH)
+        x.fillStyle = tok('--c-text', '#222')
+        x.font = '600 26px ' + font
+        x.fillText(copy.title, pad, 46)
+        x.fillStyle = tok('--c-text-dim', '#666')
+        x.font = '15px ' + font
+        x.fillText(copy.sub, pad, 74)
+
+        x.save()
+        x.translate(0, headH)
+        x.beginPath(); x.rect(0, 0, W, H); x.clip()
+        var box = el.getBoundingClientRect()
+        if ('filter' in x) x.filter = 'grayscale(1) contrast(0.9) brightness(1.04)'
+        el.querySelectorAll('.leaflet-tile-pane img.leaflet-tile-loaded').forEach(function(img) {
+          var r = img.getBoundingClientRect()
+          try { x.drawImage(img, r.left - box.left, r.top - box.top, r.width, r.height) } catch (e) {}
+        })
+        if ('filter' in x) x.filter = 'none'
+        var accent = tok('--c-accent', '#6b5ce7'), home = tok('--c-cat-saffron', '#e08a1e'), white = tok('--c-white', '#fff')
+        lastPins.slice().sort(function(a, z) { return z.visits - a.visits }).forEach(function(p) {
+          var pt = lmap.latLngToContainerPoint([p.lat, p.lng])
+          x.beginPath()
+          x.arc(pt.x, pt.y, p.home ? 9 : 5 + 2 * Math.sqrt(p.visits), 0, Math.PI * 2)
+          x.globalAlpha = p.home ? 0.95 : 0.8
+          x.fillStyle = p.home ? home : accent
+          x.fill()
+          x.globalAlpha = 1
+          x.lineWidth = 1.5
+          x.strokeStyle = white
+          x.stroke()
+        })
+        x.restore()
+
+        var y = headH + H + 36
+        x.fillStyle = tok('--c-text', '#222')
+        x.font = 'italic 16px ' + font
+        var line = '', words = copy.quote.split(' ')
+        words.forEach(function(w) {
+          if (x.measureText(line + w).width > W - pad * 2 && line) { x.fillText(line.trim(), pad, y); y += 22; line = '' }
+          line += w + ' '
+        })
+        x.fillText(line.trim(), pad, y)
+        x.fillStyle = tok('--c-text-dim', '#666')
+        x.font = '13px ' + font
+        x.fillText(copy.cite, pad, y + 24)
+        x.textAlign = 'right'
+        x.fillText(copy.credit, W - pad, y + 24)
+
+        try {
+          c.toBlob(function(blob) {
+            if (!blob) return
+            var a = document.createElement('a')
+            a.href = URL.createObjectURL(blob)
+            a.download = 'sankirtan-places.png'
+            a.click()
+            setTimeout(function() { URL.revokeObjectURL(a.href) }, 2000)
+          }, 'image/png')
+        } catch (e) {
+          this.toast && this.toast('The picture could not be made: ' + e.message, 'error')
+        }
+      }
+    </script>
+  </sankirtan-places-tab>
+</define-element>

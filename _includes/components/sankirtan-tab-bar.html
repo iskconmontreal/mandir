@@ -9,6 +9,7 @@
         <option :if="full" value="sessions" :selected="active === 'sessions'">Sessions</option>
         <option :if="full && leaderboard" value="leaderboard" :selected="active === 'leaderboard'">Leaderboard</option>
         <option :if="full" value="metrics" :selected="active === 'metrics'">Metrics</option>
+        <option :if="full" value="places" :selected="active === 'places'">Places</option>
         <option :if="full" value="events" :selected="active === 'events'">Events</option>
         <option value="newsletter" :selected="active === 'newsletter'">Newsletter</option>
         <option :if="full && canmanage" value="donations" :selected="active === 'donations'" :text="donationcount ? 'Donations (' + donationcount + ')' : 'Donations'"></option>
@@ -30,6 +31,9 @@
         <button :if="full" type="button" class="pill-tab" role="tab"
           :class="{'pill-tab-active': active === 'metrics'}"
           :onclick="emit('tabchange', 'metrics')">Metrics</button>
+        <button :if="full" type="button" class="pill-tab" role="tab"
+          :class="{'pill-tab-active': active === 'places'}"
+          :onclick="emit('tabchange', 'places')">Places</button>
         <button :if="full" type="button" class="pill-tab" role="tab"
           :class="{'pill-tab-active': active === 'events'}"
           :onclick="emit('tabchange', 'events')">Events</button>

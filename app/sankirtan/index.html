@@ -2,6 +2,7 @@
 preloads:
   - /lib/processor.js
   - /lib/icons.js
+  - /lib/places.js
 ---
 <div class="page-header" style="display:flex; justify-content:space-between; align-items:flex-start; gap:var(--s-lg) var(--s-xl); flex-wrap:wrap">
   <div>
@@ -13,8 +14,9 @@ preloads:
          class="btn btn-outline btn-sm">BBT price list (PDF) ↗</a>
     </div>
   </div>
-  <sankirtan-stats :if="full" :sessions="sessions" :aliases="placeAliases" :loading="!sessionsLoaded && !sessionsErr"
-    :canmerge="can('settings:manage')" :onaliases="e => savePlaceAliases(e.detail)"></sankirtan-stats>
+  <sankirtan-stats :if="full" :sessions="sessions" :events="events" :aliases="placeAliases" :directory="placesDir"
+    :loading="(!sessionsLoaded && !sessionsErr) || (!eventsLoaded && !eventsErr)"
+    :onopenplaces="() => switchTab('places')"></sankirtan-stats>
 </div>
 
 <sankirtan-tab-bar :active="activeTab" :canmanage="can('sankirtan:manage')" :leaderboard="lbShown" :ordercount="draftBookIds.length" :donationcount="donationsTodo" :full="full"
@@ -105,6 +107,18 @@ preloads:
   :error="loadErr">
 </sankirtan-metrics-tab>
 
+<sankirtan-places-tab
+  :active="activeTab === 'places'"
+  :sessions="sessions"
+  :events="events"
+  :aliases="placeAliases"
+  :directory="placesDir"
+  :loading="(!sessionsLoaded && !sessionsErr) || (!eventsLoaded && !eventsErr)"
+  :canedit="can('settings:manage')"
+  :onaliases="e => savePlaceAliases(e.detail)"
+  :ondirectory="e => savePlacesDir(e.detail)">
+</sankirtan-places-tab>
+
 <sankirtan-events-tab
   :active="activeTab === 'events'"
   :events="events"
@@ -156,6 +170,7 @@ preloads:
 {% include components/sankirtan-sessions-tab.html %}
 {% include components/sankirtan-leaderboard-tab.html %}
 {% include components/sankirtan-metrics-tab.html %}
+{% include components/sankirtan-places-tab.html %}
 {% include components/sankirtan-events-tab.html %}
 {% include components/sankirtan-newsletter-tab.html %}
 {% include components/sankirtan-donations-tab.html %}
@@ -169,8 +184,9 @@ preloads:
   import { icon } from 'lib/icons.js'
   import { api } from 'lib/api.js'
   import { downscaleImage } from 'lib/image.js'
+  import { buildPlaces, locate, spellKey, inQuebecView } from 'lib/places.js'
 
-  setupProcessor(sprae, { fmtAmt, toast, icon, api, downscaleImage })
+  setupProcessor(sprae, { fmtAmt, toast, icon, api, downscaleImage, places: { buildPlaces, locate, spellKey, inQuebecView } })
 
   // newsletter:manage alone (the newsletter editor) sees only the Newsletter tab.
   const full = auth.can('sankirtan:view') || auth.can('sankirtan:manage')
@@ -274,7 +290,7 @@ preloads:
     return [...by.values()].sort((a, b) => b.qty - a.qty || a.title.localeCompare(b.title))
   }
 
-  const VALID_TABS = full ? ['catalog', 'bbt', 'sessions', 'leaderboard', 'metrics', 'events', 'newsletter', 'donations', 'order'] : ['newsletter']
+  const VALID_TABS = full ? ['catalog', 'bbt', 'sessions', 'leaderboard', 'metrics', 'places', 'events', 'newsletter', 'donations', 'order'] : ['newsletter']
   const urlTab = () => {
     const t = new URLSearchParams(location.search).get('tab')
     return VALID_TABS.includes(t) ? t : VALID_TABS[0]
@@ -326,6 +342,7 @@ preloads:
     orders: [],
     draftBookIds: [],
     placeAliases: {},        // typed location → canonical place, shared via org settings
+    placesDir: {},           // place key → { lat, lng, town, region, kind }: map pins and temple/online overrides
     events: [],
     eventsLoaded: false,
     eventsLoading: false,
@@ -437,6 +454,9 @@ preloads:
       try {
         s.placeAliases = JSON.parse(res.sankirtan_place_aliases || '{}')
       } catch { /* grouping still works on spelling alone */ }
+      try {
+        s.placesDir = JSON.parse(res.sankirtan_places || '{}')
+      } catch { /* places show without pins */ }
     },
 
     leaveLeaderboard() {
@@ -463,6 +483,17 @@ preloads:
         const res = await api.updateOrgSettings({ sankirtan_place_aliases: JSON.stringify(map) })
         if (!('sankirtan_place_aliases' in res)) throw new Error('The server needs an update before place merges can be saved')
         s.placeAliases = map
+        toast('Places updated', 'success')
+      } catch (e) {
+        toast(e.message || 'Failed to save places', 'error')
+      }
+    },
+
+    async savePlacesDir(map) {
+      try {
+        const res = await api.updateOrgSettings({ sankirtan_places: JSON.stringify(map) })
+        if (!('sankirtan_places' in res)) throw new Error('The server needs an update before map pins can be saved')
+        s.placesDir = map
         toast('Places updated', 'success')
       } catch (e) {
         toast(e.message || 'Failed to save places', 'error')
@@ -703,6 +734,7 @@ preloads:
     s.loadSessions()         // header totals need every session, whatever tab opens first
     s.loadGroupStats()
     s.loadOrgSettings()
+    if (s.activeTab !== 'events') s.loadEvents()   // places link sessions to their events
     s.loadDonations()        // the tab shows how many wait for a check or for the temple
   }
   if (s.activeTab === 'leaderboard' && s.lbShown) s.loadLeaderboard()
