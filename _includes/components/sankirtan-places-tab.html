@@ -10,6 +10,12 @@
       .pl-map-card { position: relative; padding: 0; overflow: hidden; }
       .pl-map { height: min(30rem, 62vh); isolation: isolate; z-index: 0; background: var(--c-bg); }
       .pl-map .leaflet-tile-pane { filter: grayscale(1) contrast(.9) brightness(1.04); }
+      .pl-bubble {
+        display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 50%;
+        background: var(--c-accent); border: 1.5px solid var(--c-white); color: var(--c-white); opacity: .85;
+        font-size: var(--f-xs); font-weight: var(--f-wt-b); cursor: pointer;
+      }
+      .pl-bubble-home { background: var(--c-cat-saffron); opacity: .95; }
       .pl-map .leaflet-tooltip { font: inherit; font-size: var(--f-sm); border-radius: var(--r-sm); box-shadow: var(--sh-md); }
       .pl-map-note {
         position: absolute; left: var(--s-md); right: var(--s-md); bottom: var(--s-md); z-index: 1;
@@ -325,6 +331,59 @@
         return box
       }
 
+      // Places close together at this zoom become one bubble; its area grows with the outings.
+      var bubbleR = function(visits) { return 4 + 6 * Math.sqrt(visits) }
+      function groupPins(pins) {
+        var groups = []
+        pins.slice().sort(function(a, z) { return z.visits - a.visits }).forEach(function(p) {
+          var pt = lmap.latLngToLayerPoint([p.lat, p.lng])
+          var g = p.home ? null : groups.find(function(g) { return !g.home && g.pt.distanceTo(pt) < bubbleR(g.visits) + 12 })
+          if (!g) return groups.push({ home: p.home, pt: pt, lat: p.lat, lng: p.lng, visits: p.visits, places: [p] })
+          g.lat = (g.lat * g.visits + p.lat * p.visits) / (g.visits + p.visits)
+          g.lng = (g.lng * g.visits + p.lng * p.visits) / (g.visits + p.visits)
+          g.visits += p.visits
+          g.places.push(p)
+          g.pt = lmap.latLngToLayerPoint([g.lat, g.lng])
+        })
+        return groups
+      }
+      function groupTip(g) {
+        if (g.places.length === 1) return tipFor(g.places[0], g.home)
+        var box = document.createElement('div')
+        var b = document.createElement('strong')
+        b.textContent = g.visits + ' outings at ' + g.places.length + ' places'
+        box.appendChild(b)
+        g.places.slice(0, 5).forEach(function(p) {
+          box.appendChild(document.createElement('br'))
+          box.appendChild(document.createTextNode(p.name + (p.visits > 1 ? ' · ' + p.visits : '')))
+        })
+        if (g.places.length > 5) { box.appendChild(document.createElement('br')); box.appendChild(document.createTextNode('and ' + (g.places.length - 5) + ' more')) }
+        return box
+      }
+      var drawSelf = null, drawGhosts = []
+      function draw(L) {
+        layer.clearLayers()
+        markers = {}
+        groupPins(lastPins).forEach(function(g) {
+          var r = g.home ? 8 : bubbleR(g.visits)
+          var mk = L.marker([g.lat, g.lng], { icon: L.divIcon({
+            className: '', iconSize: [2 * r, 2 * r],
+            html: '<div class="pl-bubble' + (g.home ? ' pl-bubble-home' : '') + '" style="width:' + 2 * r + 'px;height:' + 2 * r + 'px">' + (g.visits > 1 && !g.home ? g.visits : '') + '</div>',
+          }), zIndexOffset: g.home ? -1000 : -g.visits })
+          mk.bindTooltip(groupTip(g), { direction: 'top', offset: [0, -r] })
+          mk.on('click', function() {
+            if (g.places.length === 1) return drawSelf.focusPlace(g.places[0].key)
+            lmap.flyToBounds(L.latLngBounds(g.places.map(function(p) { return [p.lat, p.lng] })), { padding: [48, 48], maxZoom: 15, duration: 0.6 })
+          })
+          layer.addLayer(mk)
+          g.places.forEach(function(p) { markers[p.key] = mk })
+        })
+        var accent = tok('--c-accent', '#6b5ce7')
+        drawGhosts.forEach(function(g) {
+          layer.addLayer(L.circleMarker([g.lat, g.lng], { radius: 8, color: accent, weight: 2, dashArray: '3 3', fill: false }))
+        })
+      }
+
       function render(L, el, pins, ghosts, self) {
         if (!el) return
         if (!lmap) {
@@ -336,26 +395,12 @@
           lmap.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>')
           layer = L.layerGroup().addTo(lmap)
           lmap.setView([45.9, -73.3], 7)
+          lmap.on('zoomend', function() { draw(L) })
         }
         lmap.invalidateSize()
-        layer.clearLayers()
-        markers = {}
         lastPins = pins
-        var accent = tok('--c-accent', '#6b5ce7'), home = tok('--c-cat-saffron', '#e08a1e'), white = tok('--c-white', '#fff')
-        pins.slice().sort(function(a, z) { return z.visits - a.visits }).forEach(function(p) {
-          var mk = L.circleMarker([p.lat, p.lng], {
-            radius: p.home ? 9 : 5 + 2 * Math.sqrt(p.visits),
-            color: white, weight: 1.5, fillColor: p.home ? home : accent, fillOpacity: p.home ? 0.95 : 0.78,
-          })
-          mk.bindTooltip(tipFor(p, p.home), { direction: 'top', offset: [0, -6] })
-          mk.on('click', function() { self.focusPlace(p.key) })
-          layer.addLayer(mk)
-          markers[p.key] = mk
-        })
-        ghosts.forEach(function(g) {
-          layer.addLayer(L.circleMarker([g.lat, g.lng], { radius: 8, color: accent, weight: 2, dashArray: '3 3', fill: false }))
-          if (g.fly) lmap.flyTo([g.lat, g.lng], Math.max(lmap.getZoom(), 12), { duration: 0.6 })
-        })
+        drawSelf = self
+        drawGhosts = ghosts
         // Fit Québec and nearby once, and again whenever the set of pins changes.
         var near = pins.filter(function(p) { return p.near })
         var sig = near.map(function(p) { return p.key + p.lat + p.lng }).join('|')
@@ -363,6 +408,8 @@
           fittedSig = sig
           lmap.fitBounds(L.latLngBounds(near.map(function(p) { return [p.lat, p.lng] })), { padding: [32, 32], maxZoom: 11 })
         }
+        draw(L)
+        ghosts.forEach(function(g) { if (g.fly) lmap.flyTo([g.lat, g.lng], Math.max(lmap.getZoom(), 12), { duration: 0.6 }) })
       }
 
       this.focusPlace = function(key) {
@@ -374,8 +421,9 @@
         var mk = markers[key]
         if (!lmap || !mk) return
         this.host.querySelector('.pl-map').scrollIntoView({ block: 'center', behavior: 'smooth' })
-        lmap.flyTo(mk.getLatLng(), Math.max(lmap.getZoom(), 12), { duration: 0.6 })
-        setTimeout(function() { mk.openTooltip() }, 700)
+        var p = lastPins.find(function(x) { return x.key === key })
+        lmap.once('moveend', function() { if (markers[key]) markers[key].openTooltip() })
+        lmap.flyTo(p ? [p.lat, p.lng] : mk.getLatLng(), Math.max(lmap.getZoom(), 14), { duration: 0.6 })
       }
       this.toggle = function(key) { this.expandedKey = this.expandedKey === key ? '' : key }
       this.toggleEdit = function() { this.cancelAction(); this.editing = !this.editing }
@@ -511,17 +559,26 @@
         })
         if ('filter' in x) x.filter = 'none'
         var accent = tok('--c-accent', '#6b5ce7'), home = tok('--c-cat-saffron', '#e08a1e'), white = tok('--c-white', '#fff')
-        lastPins.slice().sort(function(a, z) { return z.visits - a.visits }).forEach(function(p) {
-          var pt = lmap.latLngToContainerPoint([p.lat, p.lng])
+        groupPins(lastPins).sort(function(a, z) { return z.home - a.home || z.visits - a.visits }).forEach(function(g) {
+          var pt = lmap.latLngToContainerPoint([g.lat, g.lng]), r = g.home ? 8 : bubbleR(g.visits)
           x.beginPath()
-          x.arc(pt.x, pt.y, p.home ? 9 : 5 + 2 * Math.sqrt(p.visits), 0, Math.PI * 2)
-          x.globalAlpha = p.home ? 0.95 : 0.8
-          x.fillStyle = p.home ? home : accent
+          x.arc(pt.x, pt.y, r, 0, Math.PI * 2)
+          x.globalAlpha = g.home ? 0.95 : 0.85
+          x.fillStyle = g.home ? home : accent
           x.fill()
           x.globalAlpha = 1
           x.lineWidth = 1.5
           x.strokeStyle = white
           x.stroke()
+          if (g.visits > 1 && !g.home) {
+            x.fillStyle = white
+            x.font = '600 11px ' + font
+            x.textAlign = 'center'
+            x.textBaseline = 'middle'
+            x.fillText(String(g.visits), pt.x, pt.y + 0.5)
+            x.textAlign = 'left'
+            x.textBaseline = 'alphabetic'
+          }
         })
         x.restore()
 
