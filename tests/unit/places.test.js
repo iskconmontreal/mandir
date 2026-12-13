@@ -86,3 +86,10 @@ describe('buildPlaces', () => {
     expect(r.places.map(p => [p.name, p.area])).toEqual(expect.arrayContaining([['Centrexpo Promutuel Assurance', 'Drummondville'], ['Crystal Dreams', 'Laval']]))
   })
 })
+
+describe('leave off the map', () => {
+  it('marks a place the user left off', () => {
+    const r = buildPlaces({ sessions: [s('Bhatki Accademy', '2026-03-01')], directory: { 'bhatki accademy': { nomap: true } }, today: '2026-12-13' })
+    expect(r.places[0].nomap).toBe(true)
+  })
+})

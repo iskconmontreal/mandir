@@ -220,6 +220,7 @@ preloads:
   // Book lines only come with the sessions backup export (one bulk call, sankirtan:manage).
   // Fetched once per page load and filtered per leaderboard period here.
   let lineSessions = null
+  let placesSeen = '{}', placesQueue = Promise.resolve()   // pins as last read from the server; saves one at a time
   let teamMembers = null   // lowercased distributor name → its group, from the all-time leaderboard
   const periodBounds = (period, offset) => {
     if (period === 'all') return {}
@@ -456,6 +457,7 @@ preloads:
       } catch { /* grouping still works on spelling alone */ }
       try {
         s.placesDir = JSON.parse(res.sankirtan_places || '{}')
+        placesSeen = res.sankirtan_places || '{}'
       } catch { /* places show without pins */ }
     },
 
@@ -489,16 +491,26 @@ preloads:
       }
     },
 
-    async savePlacesDir(map) {
-      try {
-        const res = await api.updateOrgSettings({ sankirtan_places: JSON.stringify(map) })
-        if (!('sankirtan_places' in res)) throw new Error('The server needs an update before map pins can be saved')
-        s.placesDir = map
-        toast('Places updated', 'success')
-      } catch (e) {
-        toast(e.message || 'Failed to save places', 'error')
-      }
+    // Pins Claude added since this page loaded are kept.
+    savePlacesDir(map) {
+      placesQueue = placesQueue.then(async () => {
+        try {
+          const fresh = JSON.parse((await api.getOrgSettings()).sankirtan_places || '{}')
+          const seen = JSON.parse(placesSeen)
+          for (const k of Object.keys(fresh)) {
+            if (fresh[k]?.lat != null && seen[k]?.lat == null && map[k]?.lat == null) map[k] = { ...(map[k] || {}), ...fresh[k] }
+          }
+          const res = await api.updateOrgSettings({ sankirtan_places: JSON.stringify(map) })
+          if (!('sankirtan_places' in res)) throw new Error('The server needs an update before map pins can be saved')
+          placesSeen = res.sankirtan_places
+          s.placesDir = JSON.parse(res.sankirtan_places || '{}')
+          toast('Places updated', 'success')
+        } catch (e) {
+          toast(e.message || 'Failed to save places', 'error')
+        }
+      })
     },
+
 
     eventFromSession(d) {
       s.eventDraft = { date: d.date, place: d.place }
