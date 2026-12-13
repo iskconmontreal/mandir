@@ -19,7 +19,29 @@
       }
       .event-meta .meta-label { color: var(--c-text-dim); margin-right: var(--s-xs); }
       .event-meta .meta-value { font-weight: var(--f-wt-b); }
-      .event-actions { margin-left: auto; display: flex; gap: var(--s-xs); align-items: center; }
+      .event-head { display: flex; align-items: flex-start; gap: var(--s-md); }
+      .event-chevron { flex-shrink: 0; display: inline-flex; margin-top: var(--s-xs); transition: transform .15s; }
+      .event-detail {
+        margin-top: var(--s-md);
+        padding-top: var(--s-md);
+        border-top: 1px solid var(--c-border);
+        cursor: default;
+      }
+      .lang-cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-md) var(--s-lg); }
+      .lang-head {
+        font-size: var(--f-sm);
+        font-weight: var(--f-wt-b);
+        color: var(--c-text-dim);
+        margin-bottom: var(--s-xs);
+      }
+      .detail-row { display: flex; gap: var(--s-sm); font-size: var(--f-sm); padding: var(--s-xs) 0; }
+      .detail-row .dl { color: var(--c-text-dim); min-width: 3.5rem; flex-shrink: 0; }
+      .album-grid { display: flex; flex-wrap: wrap; gap: var(--s-sm); }
+      .album-grid a { display: block; }
+      .event-actions { display: flex; flex-wrap: wrap; gap: var(--s-xs); align-items: center; margin-top: var(--s-md); }
+      @media (max-width: 48rem) {
+        .lang-cols { grid-template-columns: 1fr; }
+      }
       .section-label {
         font-size: var(--f-sm);
         font-weight: var(--f-wt-b);
@@ -125,64 +147,72 @@
         <div :if="loading && !events.length" class="dim" style="padding:var(--s-lg); text-align:center">Loading…</div>
         <div :if="!loading && !events.length && !error" class="dim" style="padding:var(--s-lg); text-align:center">No events yet.</div>
 
-        <div :if="upcomingEvents().length">
-          <div class="section-label">Upcoming</div>
+        <div :each="sec in sections()">
+          <div class="section-label" :text="sec.label"></div>
           <div class="event-list">
-            <div :each="e in upcomingEvents()" class="card event-card">
-              <h3 class="event-title" :text="e.title_en"></h3>
-              <div class="event-meta">
-                <span class="badge cat-blue" :text="fmtRange(e)"></span>
-                <span><span class="meta-label">Place:</span><span class="meta-value" :text="e.place_en"></span></span>
-                <span :if="e.when_en"><span class="meta-label">Hours:</span><span class="meta-value" :text="e.when_en"></span></span>
-                <span><span class="meta-label">Photos:</span><span class="meta-value" :text="e.photo_count || 0"></span></span>
-                <span :if="e.published" class="badge badge-paid">Published</span>
-                <span :if="!e.published" class="badge cat-gray">Hidden</span>
-                <span :if="canmanage" class="event-actions">
-                  <button type="button" class="btn btn-outline btn-sm" :onclick="openEdit(e)">Edit</button>
-                  <span :if="!e._confirm">
-                    <button type="button" class="btn btn-outline btn-sm" style="color:var(--c-err)"
-                      :onclick="e._confirm = true">Delete</button>
-                  </span>
-                  <span :if="e._confirm" style="display:inline-flex; align-items:center; gap:var(--s-xs)">
-                    <span class="dim" style="font-size:var(--f-sm)">Delete event and its photos?</span>
-                    <button type="button" class="btn btn-danger btn-sm"
-                      :class="{'btn-loading': e._deleting}"
-                      :onclick="doDelete(e)">Yes</button>
-                    <button type="button" class="btn-link" style="font-size:var(--f-sm)"
-                      :onclick="e._confirm = false">No</button>
-                  </span>
-                </span>
+            <div :each="ev in sec.items" class="card event-card" style="cursor:pointer"
+              :aria-expanded="isExpanded(ev.id) ? 'true' : 'false'"
+              :onclick="toggleEvent(ev)">
+              <div class="event-head">
+                <span class="event-chevron" :html="icon('chevron_right')"
+                  :style="{transform: isExpanded(ev.id) ? 'rotate(90deg)' : 'none'}"></span>
+                <div style="flex:1; min-width:0">
+                  <h3 class="event-title" :text="ev.title_en"></h3>
+                  <div class="event-meta">
+                    <span class="badge" :class="sec.upcoming ? 'cat-blue' : 'cat-gray'" :text="fmtRange(ev)"></span>
+                    <span><span class="meta-label">Place:</span><span class="meta-value" :text="ev.place_en"></span></span>
+                    <span :if="sec.upcoming && ev.when_en"><span class="meta-label">Hours:</span><span class="meta-value" :text="ev.when_en"></span></span>
+                    <span><span class="meta-label">Photos:</span><span class="meta-value" :text="ev.photo_count || 0"></span></span>
+                    <span :if="ev.published" class="badge badge-paid">Published</span>
+                    <span :if="!ev.published" class="badge cat-gray">Hidden</span>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
 
-        <div :if="pastEvents().length">
-          <div class="section-label">Past</div>
-          <div class="event-list">
-            <div :each="e in pastEvents()" class="card event-card">
-              <h3 class="event-title" :text="e.title_en"></h3>
-              <div class="event-meta">
-                <span class="badge cat-gray" :text="fmtRange(e)"></span>
-                <span><span class="meta-label">Place:</span><span class="meta-value" :text="e.place_en"></span></span>
-                <span><span class="meta-label">Photos:</span><span class="meta-value" :text="e.photo_count || 0"></span></span>
-                <span :if="e.published" class="badge badge-paid">Published</span>
-                <span :if="!e.published" class="badge cat-gray">Hidden</span>
-                <span :if="canmanage" class="event-actions">
-                  <button type="button" class="btn btn-outline btn-sm" :onclick="openEdit(e)">Edit</button>
-                  <span :if="!e._confirm">
+              <!-- Expanded details -->
+              <div :if="isExpanded(ev.id)" class="event-detail" :onclick.stop="">
+                <div class="lang-cols">
+                  <div class="lang-col">
+                    <div class="lang-head">English</div>
+                    <div class="detail-row"><span class="dl">Title</span><span :text="ev.title_en || '—'"></span></div>
+                    <div class="detail-row"><span class="dl">Place</span><span :text="ev.place_en || '—'"></span></div>
+                    <div class="detail-row"><span class="dl">Hours</span><span :text="ev.when_en || '—'"></span></div>
+                  </div>
+                  <div class="lang-col">
+                    <div class="lang-head">French</div>
+                    <div class="detail-row"><span class="dl">Title</span><span :text="ev.title_fr || '—'"></span></div>
+                    <div class="detail-row"><span class="dl">Place</span><span :text="ev.place_fr || '—'"></span></div>
+                    <div class="detail-row"><span class="dl">Hours</span><span :text="ev.when_fr || '—'"></span></div>
+                  </div>
+                </div>
+
+                <div class="lang-head" style="margin-top:var(--s-md)">Photos</div>
+                <div :if="albumOf(ev.id).loading" class="dim" style="font-size:var(--f-sm)">Loading photos…</div>
+                <div :if="albumOf(ev.id).error" class="dim" style="font-size:var(--f-sm)" :text="albumOf(ev.id).error"></div>
+                <div :if="!albumOf(ev.id).loading && !albumOf(ev.id).error && !albumOf(ev.id).photos.length"
+                  class="dim" style="font-size:var(--f-sm)">No photos yet.</div>
+                <div :if="albumOf(ev.id).photos.length" class="album-grid">
+                  <a :each="p in albumOf(ev.id).photos" :href="p.web" target="_blank" rel="noopener"
+                    title="Open full size">
+                    <img class="photo-thumb" alt="Event photo" loading="lazy" :src="p.thumb">
+                  </a>
+                </div>
+
+                <div :if="canmanage" class="event-actions">
+                  <button type="button" class="btn btn-outline btn-sm" :onclick.stop="openEdit(ev)">Edit</button>
+                  <span :if="!ev._confirm">
                     <button type="button" class="btn btn-outline btn-sm" style="color:var(--c-err)"
-                      :onclick="e._confirm = true">Delete</button>
+                      :onclick.stop="ev._confirm = true">Delete</button>
                   </span>
-                  <span :if="e._confirm" style="display:inline-flex; align-items:center; gap:var(--s-xs)">
+                  <span :if="ev._confirm" style="display:inline-flex; align-items:center; gap:var(--s-xs); flex-wrap:wrap">
                     <span class="dim" style="font-size:var(--f-sm)">Delete event and its photos?</span>
                     <button type="button" class="btn btn-danger btn-sm"
-                      :class="{'btn-loading': e._deleting}"
-                      :onclick="doDelete(e)">Yes</button>
+                      :class="{'btn-loading': ev._deleting}"
+                      :onclick.stop="doDelete(ev)">Yes</button>
                     <button type="button" class="btn-link" style="font-size:var(--f-sm)"
-                      :onclick="e._confirm = false">No</button>
+                      :onclick.stop="ev._confirm = false">No</button>
                   </span>
-                </span>
+                </div>
               </div>
             </div>
           </div>
@@ -341,6 +371,60 @@
         return (this.events || []).filter(function(e) { return (e.ends_on || '') < t })
           .sort(function(a, b) { return a.ends_on > b.ends_on ? -1 : a.ends_on < b.ends_on ? 1 : 0 })
       }
+      this.sections = function() {
+        return [
+          { label: 'Upcoming', upcoming: true, items: this.upcomingEvents() },
+          { label: 'Past', upcoming: false, items: this.pastEvents() },
+        ].filter(function(x) { return x.items.length })
+      }
+      // Open state and albums live in plain caches keyed 'e<id>', published as fresh
+      // literals, so a card stays open (and its photos cached) across list reloads.
+      var openIds = {}, albums = {}
+      var EMPTY_ALBUM = { loading: false, error: '', photos: [] }
+      this.expanded = {}
+      this.albums = {}
+      this._has = function(m, k) { return Object.prototype.hasOwnProperty.call(m, k) }
+      this.isExpanded = function(id) { return this._has(this.expanded, 'e' + id) }
+      this.albumOf = function(id) { var k = 'e' + id; return this._has(this.albums, k) ? this.albums[k] : EMPTY_ALBUM }
+      this._publishAlbums = function() { this.albums = JSON.parse(JSON.stringify(albums)) }
+      this.toggleEvent = function(ev) {
+        var k = 'e' + ev.id
+        if (openIds[k]) delete openIds[k]
+        else openIds[k] = true
+        this.expanded = JSON.parse(JSON.stringify(openIds))
+        if (openIds[k] && !albums[k]) this.loadAlbum(ev.id)
+      }
+      this.loadAlbum = function(id) {
+        var self = this, k = 'e' + id
+        if (!self.api.listSankirtanEventPhotos) return
+        albums[k] = { loading: true, error: '', photos: [] }
+        self._publishAlbums()
+        self.api.listSankirtanEventPhotos(id)
+          .then(function(res) {
+            var list = (res && (res.photos || res.items)) || res || []
+            var t = Date.now()
+            albums[k] = {
+              loading: false, error: '',
+              photos: list.slice().sort(function(a, b) { return (a.slot || 0) - (b.slot || 0) }).map(function(p) {
+                var thumb = self._thumbPath(Object.assign({ event_id: id }, p))
+                return {
+                  id: p.id,
+                  thumb: self.api.sankirtanEventPhotoUrl(thumb, t),
+                  web: self.api.sankirtanEventPhotoUrl(p.web || thumb, t),
+                }
+              }),
+            }
+          })
+          .catch(function(e) { albums[k] = { loading: false, error: e.message || 'Failed to load photos', photos: [] } })
+          .then(function() { self._publishAlbums() })
+      }
+      // After an edit, drop the cached album; reload it if that card is open.
+      this._freshAlbum = function(id) {
+        var k = 'e' + id
+        delete albums[k]
+        if (openIds[k]) this.loadAlbum(id)
+        else this._publishAlbums()
+      }
       this.setStarts = function(v) {
         this.form.starts_on = v
         if (!this.form.ends_on || this.form.ends_on < v) this.form.ends_on = v
@@ -390,10 +474,12 @@
           this.toast && this.toast('Photos are still uploading — please wait', 'error')
           return
         }
+        var id = this.modalEvent && this.modalEvent.id
         this.saving = false
         this.showModal = false
         this.modalEvent = null
         this.queue = []
+        if (id) this._freshAlbum(id)
       }
       this.saveEvent = function() {
         var self = this
@@ -431,9 +517,11 @@
           .then(function(res) {
             self.emit('reload')
             if (self.modalEvent) {
+              var id = self.modalEvent.id
               self.saving = false
               self.showModal = false
               self.modalEvent = null
+              self._freshAlbum(id)
               self.toast && self.toast('Event updated', 'success')
             } else if (res && res.id && withPhotos) {
               // Stays loading until pump() settles the queue.
@@ -462,6 +550,10 @@
           .then(function() {
             e._deleting = false
             e._confirm = false
+            delete openIds['e' + e.id]
+            delete albums['e' + e.id]
+            self.expanded = JSON.parse(JSON.stringify(openIds))
+            self._publishAlbums()
             self.toast && self.toast('Event deleted', 'success')
             self.emit('reload')
           })
