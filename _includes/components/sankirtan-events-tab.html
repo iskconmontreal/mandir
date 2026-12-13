@@ -38,6 +38,20 @@
       .detail-row .dl { color: var(--c-text-dim); min-width: 3.5rem; flex-shrink: 0; }
       .album-grid { display: flex; flex-wrap: wrap; gap: var(--s-sm); }
       .album-grid a { display: block; }
+      .add-tile {
+        width: 5.5rem;
+        height: 5.5rem;
+        border: 2px dashed var(--c-border);
+        border-radius: var(--r-sm);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-size: var(--f-sm);
+        color: var(--c-text-dim);
+        cursor: pointer;
+      }
+      .add-tile:hover { border-color: var(--c-primary); color: var(--c-text); }
       .event-actions { display: flex; flex-wrap: wrap; gap: var(--s-xs); align-items: center; margin-top: var(--s-md); }
       @media (max-width: 48rem) {
         .lang-cols { grid-template-columns: 1fr; }
@@ -186,16 +200,51 @@
                   </div>
                 </div>
 
-                <div class="lang-head" style="margin-top:var(--s-md)">Photos</div>
+                <div class="lang-head" style="margin-top:var(--s-md)">
+                  Photos
+                  <span :if="canmanage && albumOf(ev.id).photos.length > 1" class="dim" style="font-weight:normal">— drag to reorder, the first one is the album cover</span>
+                </div>
                 <div :if="albumOf(ev.id).loading" class="dim" style="font-size:var(--f-sm)">Loading photos…</div>
                 <div :if="albumOf(ev.id).error" class="dim" style="font-size:var(--f-sm)" :text="albumOf(ev.id).error"></div>
-                <div :if="!albumOf(ev.id).loading && !albumOf(ev.id).error && !albumOf(ev.id).photos.length"
+                <div :if="!canmanage && !albumOf(ev.id).loading && !albumOf(ev.id).error && !albumOf(ev.id).photos.length"
                   class="dim" style="font-size:var(--f-sm)">No photos yet.</div>
-                <div :if="albumOf(ev.id).photos.length" class="album-grid">
-                  <a :each="p in albumOf(ev.id).photos" :href="p.web" target="_blank" rel="noopener"
-                    title="Open full size">
-                    <img class="photo-thumb" alt="Event photo" loading="lazy" :src="p.thumb">
-                  </a>
+                <div :if="albumOf(ev.id).photos.length || canmanage" class="album-grid">
+                  <div :each="p in albumOf(ev.id).photos" class="photo-thumb-wrap"
+                    :class="{'is-dragging': albumDragId === p.id}"
+                    :draggable="canmanage ? 'true' : 'false'"
+                    :ondragstart="e => startAlbumDrag(p.id)"
+                    :ondragend="e => startAlbumDrag(null)"
+                    :ondragover.prevent="e => {}"
+                    :ondrop.prevent="e => dropInAlbum(ev.id, p.id)">
+                    <a :href="p.web" target="_blank" rel="noopener" draggable="false" title="Open full size">
+                      <img class="photo-thumb" alt="Event photo" loading="lazy" :src="p.thumb">
+                    </a>
+                    <button :if="canmanage && albumConfirm !== p.id" type="button" class="photo-remove" title="Delete photo"
+                      :onclick.stop="askAlbumRemove(p.id)">×</button>
+                    <div :if="canmanage && albumConfirm === p.id" class="photo-confirm">
+                      <span>Delete?</span>
+                      <button type="button" class="btn btn-danger btn-sm"
+                        :class="{'btn-loading': albumRemoving === p.id}"
+                        :onclick.stop="removeAlbumPhoto(ev.id, p.id)">Yes</button>
+                      <button type="button" class="btn-link" style="font-size:var(--f-sm)"
+                        :onclick.stop="askAlbumRemove(null)">No</button>
+                    </div>
+                  </div>
+                  <label :if="canmanage" class="add-tile" title="Add photos"
+                    :ondragover.prevent="e => {}"
+                    :ondrop.prevent="e => addPhotos(ev.id, e.dataTransfer.files)">
+                    <input type="file" accept="image/*" multiple style="display:none"
+                      :onchange="e => { addPhotos(ev.id, e.target.files); e.target.value = '' }">
+                    <span>+ Add photos</span>
+                  </label>
+                </div>
+                <div :if="uploadsOf(ev.id).length" style="margin-top:var(--s-sm)">
+                  <div :each="u in uploadsOf(ev.id)" class="upload-row">
+                    <span class="upload-name" :text="u.name"></span>
+                    <span class="dim" :text="statusLabel(u)"></span>
+                    <button :if="u.status === 'error'" type="button" class="btn btn-outline btn-sm"
+                      :onclick.stop="retryInline(ev.id, u.key)">Retry</button>
+                  </div>
                 </div>
 
                 <div :if="canmanage" class="event-actions">
@@ -405,18 +454,141 @@
             var t = Date.now()
             albums[k] = {
               loading: false, error: '',
-              photos: list.slice().sort(function(a, b) { return (a.slot || 0) - (b.slot || 0) }).map(function(p) {
-                var thumb = self._thumbPath(Object.assign({ event_id: id }, p))
-                return {
-                  id: p.id,
-                  thumb: self.api.sankirtanEventPhotoUrl(thumb, t),
-                  web: self.api.sankirtanEventPhotoUrl(p.web || thumb, t),
-                }
-              }),
+              photos: list.slice().sort(function(a, b) { return (a.slot || 0) - (b.slot || 0) })
+                .map(function(p) { return self._albumPhoto(id, p, t) }),
             }
           })
           .catch(function(e) { albums[k] = { loading: false, error: e.message || 'Failed to load photos', photos: [] } })
           .then(function() { self._publishAlbums() })
+      }
+      this._albumPhoto = function(id, p, t) {
+        var thumb = this._thumbPath(Object.assign({ event_id: id }, p))
+        return { id: p.id, thumb: this.api.sankirtanEventPhotoUrl(thumb, t), web: this.api.sankirtanEventPhotoUrl(p.web || thumb, t) }
+      }
+      // ── Photos managed right in an open card ──
+      this.albumDragId = null
+      this.albumConfirm = null
+      this.albumRemoving = null
+      this.startAlbumDrag = function(pid) { this.albumDragId = pid }
+      this.askAlbumRemove = function(pid) { this.albumConfirm = pid }
+      this.dropInAlbum = function(id, targetId) {
+        var self = this, k = 'e' + id, from = self.albumDragId
+        self.albumDragId = null
+        var a = albums[k]
+        if (!a || from == null || from === targetId) return
+        var list = a.photos.slice()
+        var i = list.findIndex(function(p) { return p.id === from })
+        var j = list.findIndex(function(p) { return p.id === targetId })
+        if (i < 0 || j < 0) return
+        list.splice(j, 0, list.splice(i, 1)[0])
+        a.photos = list
+        self._publishAlbums()
+        self.api.reorderSankirtanEventPhotos(id, list.map(function(p) { return p.id }))
+          .catch(function(e) {
+            self.toast && self.toast(e.message || 'Failed to reorder', 'error')
+            self.loadAlbum(id)
+          })
+      }
+      this.removeAlbumPhoto = function(id, pid) {
+        var self = this, k = 'e' + id
+        self.albumRemoving = pid
+        self.api.deleteSankirtanEventPhoto(id, pid)
+          .then(function() {
+            if (albums[k]) albums[k].photos = albums[k].photos.filter(function(p) { return p.id !== pid })
+            self._publishAlbums()
+            self.toast && self.toast('Photo deleted', 'success')
+            self.emit('reload')
+          })
+          .catch(function(e) { self.toast && self.toast(e.message || 'Failed to delete photo', 'error') })
+          .then(function() { self.albumRemoving = null; self.albumConfirm = null })
+      }
+      // Files stay in this plain map; only name/status reach state.
+      var inline = {}, upSeq = 0
+      this.uploads = {}
+      this.uploadsOf = function(id) { var k = 'e' + id; return this._has(this.uploads, k) ? this.uploads[k] : [] }
+      this._publishUploads = function() {
+        var out = {}
+        Object.keys(inline).forEach(function(k) {
+          if (inline[k].length) out[k] = inline[k].map(function(u) { return { key: u.key, name: u.name, status: u.status, error: u.error } })
+        })
+        this.uploads = out
+      }
+      this.addPhotos = function(id, files) {
+        var k = 'e' + id, list = inline[k] || (inline[k] = []), added = 0
+        Array.prototype.forEach.call(files || [], function(f) {
+          if (f && (!f.type || f.type.indexOf('image/') === 0)) {
+            list.push({ key: ++upSeq, name: f.name || 'photo', status: 'queued', error: '', file: f })
+            added++
+          }
+        })
+        if (!added && files && files.length) this.toast && this.toast('Only images can be uploaded', 'error')
+        this._publishUploads()
+        this._pumpInline(id)
+      }
+      this.retryInline = function(id, key) {
+        var u = (inline['e' + id] || []).find(function(x) { return x.key === key })
+        if (!u) return
+        u.status = 'queued'
+        u.error = ''
+        this._publishUploads()
+        this._pumpInline(id)
+      }
+      this._pumpInline = function(id) {
+        var self = this, k = 'e' + id, list = inline[k] || []
+        var active = list.filter(function(u) { return u.status === 'processing' || u.status === 'uploading' }).length
+        var waiting = list.filter(function(u) { return u.status === 'queued' })
+        if (!active && !waiting.length) return self._settleInline(id)
+        if (!self.api.uploadSankirtanEventPhoto) {
+          waiting.forEach(function(u) { u.status = 'error'; u.error = 'Please hard-refresh the page' })
+          self._publishUploads()
+          return
+        }
+        var scale = self.downscaleImage || function(f) { return Promise.resolve(f) }
+        waiting.slice(0, Math.max(0, self.UPLOAD_CONCURRENCY - active)).forEach(function(next) {
+          next.status = 'processing'
+          scale(next.file)
+            .then(function(small) {
+              next.status = 'uploading'
+              self._publishUploads()
+              return self.api.uploadSankirtanEventPhoto(id, small)
+            })
+            .then(function(photo) {
+              next.status = 'done'
+              next.file = null
+              next.photoId = photo && photo.id
+              if (photo && photo.id && albums[k]) {
+                albums[k].photos = albums[k].photos.concat([self._albumPhoto(id, photo, Date.now())])
+                self._publishAlbums()
+              }
+            })
+            .catch(function(e) {
+              next.status = 'error'
+              next.error = e.message || 'Upload failed'
+            })
+            .then(function() { self._publishUploads(); self._pumpInline(id) })
+        })
+        self._publishUploads()
+      }
+      // Batch done: put new photos in pick order (parallel uploads land out of order).
+      this._settleInline = function(id) {
+        var self = this, k = 'e' + id, list = inline[k] || []
+        var done = list.filter(function(u) { return u.status === 'done' })
+        if (!done.length) return
+        var newIds = list.map(function(u) { return u.photoId }).filter(Boolean)
+        var failed = list.length - done.length
+        inline[k] = list.filter(function(u) { return u.status === 'error' })
+        self._publishUploads()
+        var step = Promise.resolve()
+        if (newIds.length > 1 && albums[k] && self.api.reorderSankirtanEventPhotos) {
+          var order = albums[k].photos.map(function(p) { return p.id }).filter(function(pid) { return newIds.indexOf(pid) < 0 }).concat(newIds)
+          step = self.api.reorderSankirtanEventPhotos(id, order).catch(function() {})
+        }
+        step.then(function() {
+          self.emit('reload')
+          if (albums[k]) self.loadAlbum(id)
+          if (failed) self.toast && self.toast(failed + ' photo' + (failed > 1 ? 's' : '') + ' failed — tap Retry', 'error')
+          else self.toast && self.toast(done.length === 1 ? 'Photo added' : done.length + ' photos added', 'success')
+        })
       }
       // After an edit, drop the cached album; reload it if that card is open.
       this._freshAlbum = function(id) {
