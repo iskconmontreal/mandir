@@ -302,7 +302,7 @@
           pinned: b.places.filter(function(p) { return p.lat != null && (p.kind === 'out' || p.kind === 'temple') }).length,
           unpinned: b.places.filter(function(p) { return p.lat == null && !p.nomap && (p.kind === 'out' || p.kind === 'temple') && !/airplane|avion|flight|vol\b/i.test(p.label) }),
           pins: b.places.filter(function(p) { return p.lat != null && (p.kind === 'out' || p.kind === 'temple') })
-            .map(function(p) { return { key: p.key, name: p.kind === 'temple' ? '' : p.name, town: p.town, visits: p.visits, home: p.kind === 'temple', lat: p.lat, lng: p.lng, near: P.inQuebecView(p) } }),
+            .map(function(p) { return { key: p.key, name: p.kind === 'temple' ? '' : p.name, town: p.town, visits: p.visits, books: p.books, home: p.kind === 'temple', lat: p.lat, lng: p.lng, near: P.inQuebecView(p) } }),
           first: dated.reduce(function(d, p) { return !d || p.first < d ? p.first : d }, '') || '',
           last: dated.reduce(function(d, p) { return p.last > d ? p.last : d }, '') || '',
         }
@@ -311,7 +311,7 @@
       // Runs as an effect: reads its arguments now, draws once Leaflet is there.
       this.drawMap = function(m, active, pinHit) {
         if (!active) return
-        var pins = m.pins.map(function(p) { return { key: p.key, name: p.name, town: p.town, visits: p.visits, home: p.home, lat: p.lat, lng: p.lng, near: p.near } })
+        var pins = m.pins.map(function(p) { return { key: p.key, name: p.name, town: p.town, visits: p.visits, books: p.books, home: p.home, lat: p.lat, lng: p.lng, near: p.near } })
         var ghosts = []
         if (pinHit) ghosts.push({ lat: pinHit.lat, lng: pinHit.lng, name: '', fly: true })
         var el = this.host && this.host.querySelector('.pl-map')
@@ -326,7 +326,7 @@
         box.appendChild(b)
         if (!home) {
           box.appendChild(document.createElement('br'))
-          box.appendChild(document.createTextNode([p.town, p.visits + (p.visits === 1 ? ' outing' : ' outings')].filter(Boolean).join(' · ')))
+          box.appendChild(document.createTextNode([p.town, p.visits + (p.visits === 1 ? ' outing' : ' outings'), p.books.toLocaleString('en-CA') + (p.books === 1 ? ' book' : ' books')].filter(Boolean).join(' · ')))
         }
         return box
       }
@@ -351,11 +351,12 @@
         if (g.places.length === 1) return tipFor(g.places[0], g.home)
         var box = document.createElement('div')
         var b = document.createElement('strong')
-        b.textContent = g.visits + ' outings at ' + g.places.length + ' places'
+        var books = g.places.reduce(function(n, p) { return n + p.books }, 0)
+        b.textContent = books.toLocaleString('en-CA') + (books === 1 ? ' book' : ' books') + ' · ' + g.visits + ' outings at ' + g.places.length + ' places'
         box.appendChild(b)
-        g.places.slice(0, 5).forEach(function(p) {
+        g.places.slice().sort(function(a, z) { return z.books - a.books }).slice(0, 5).forEach(function(p) {
           box.appendChild(document.createElement('br'))
-          box.appendChild(document.createTextNode(p.name + (p.visits > 1 ? ' · ' + p.visits : '')))
+          box.appendChild(document.createTextNode(p.name + ' · ' + p.books.toLocaleString('en-CA') + (p.books === 1 ? ' book' : ' books')))
         })
         if (g.places.length > 5) { box.appendChild(document.createElement('br')); box.appendChild(document.createTextNode('and ' + (g.places.length - 5) + ' more')) }
         return box
