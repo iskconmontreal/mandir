@@ -43,16 +43,13 @@
           :onclick="emit('tabchange', 'newsletter')">Newsletter</button>
         <button :if="full && canmanage" type="button" class="pill-tab" role="tab"
           :class="{'pill-tab-active': active === 'donations'}"
-          :onclick="emit('tabchange', 'donations')"
-          :text="donationcount ? 'Donations (' + donationcount + ')' : 'Donations'"></button>
+          :onclick="emit('tabchange', 'donations')">Donations<span :if="donationcount" class="pill-count" :text="donationcount"></span></button>
         <button :if="full && canmanage" type="button" class="pill-tab" role="tab"
           :class="{'pill-tab-active': active === 'preorders'}"
-          :onclick="emit('tabchange', 'preorders')"
-          :text="preordercount ? 'Pre-orders (' + preordercount + ')' : 'Pre-orders'"></button>
+          :onclick="emit('tabchange', 'preorders')">Pre-orders<span :if="preordercount" class="pill-count" :text="preordercount"></span></button>
         <button :if="full && canmanage" type="button" class="pill-tab" role="tab"
           :class="{'pill-tab-active': active === 'order'}"
-          :onclick="emit('tabchange', 'order')"
-          :text="ordercount ? 'Order (' + ordercount + ')' : 'Order'"></button>
+          :onclick="emit('tabchange', 'order')">Order<span :if="ordercount" class="pill-count" :text="ordercount"></span></button>
       </div>
     </template>
   </sankirtan-tab-bar>

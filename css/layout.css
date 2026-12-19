@@ -371,14 +371,23 @@
 .pill-tabs {
   display: inline-flex;
   width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   background: rgba(0, 0, 0, .04);
   border-radius: var(--r-lg);
   padding: 3px;
   gap: 2px;
   margin-bottom: var(--s-lg);
 }
+.pill-tabs::-webkit-scrollbar { display: none; }
 .pill-tab {
-  padding: var(--s-sm) var(--s-md);
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--s-xs) * 1.5);
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: var(--s-sm) calc(var(--s-md) * .875);
   border-radius: calc(var(--r-lg) - 2px);
   border: none;
   background: transparent;
@@ -395,6 +404,17 @@
   background: var(--c-surface);
   color: var(--c-text);
   box-shadow: var(--sh-sm);
+}
+.pill-count {
+  min-width: 1.25rem;
+  padding: 0 var(--s-xs);
+  border-radius: var(--r-md);
+  background: var(--c-accent-active);
+  color: var(--c-accent);
+  font-size: var(--f-xs);
+  line-height: 1.25rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Month pill that steps: ‹ July › inside one pill */
