@@ -41,7 +41,9 @@
       .po-gauge-card.is-reached .po-gauge-state { color: var(--c-ok); font-weight: var(--f-wt-b); }
       .po-goal { text-align: center; cursor: default; }
       .po-goal-form { display: flex; align-items: center; justify-content: center; gap: var(--s-sm); flex-wrap: wrap; font-size: var(--f-sm); }
-      .po-goal-form input { width: 5rem; }
+      .po-goal-form { flex-direction: row; row-gap: var(--s-xs); }
+      .po-goal-form > * { flex: none; width: auto; margin: 0; }
+      .po-goal-form input { width: 4.5rem; padding: var(--s-xs) var(--s-sm); }
       .po-gauge-stats { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-xs) var(--s-sm); white-space: nowrap; font-size: var(--f-sm); border-top: 1px solid var(--c-border); padding-top: var(--s-sm); }
       .po-gauge-chips { display: flex; gap: var(--s-xs); flex-wrap: wrap; }
     </style>
@@ -83,8 +85,8 @@
                   :text="o.goal ? 'Goal: ' + o.goal + ' copies ✎' : 'Set a goal'"></button>
               </span>
               <form :if="goalEdit === o.book_id" class="po-goal-form" :onsubmit.prevent="saveGoal(o)">
-                <label class="dim" :for="'po-goal-' + o.book_id">Copies needed</label>
-                <input :id="'po-goal-' + o.book_id" type="number" min="0" max="10000" step="1" :value="goalValue" :oninput="e => goalValue = e.target.value">
+                <input :id="'po-goal-' + o.book_id" aria-label="Copies needed before ordering" type="number" min="0" max="10000" step="1" :value="goalValue" :oninput="e => goalValue = e.target.value">
+                <span class="dim">copies</span>
                 <button type="submit" class="btn btn-primary btn-sm" :class="{'btn-loading': busy['g' + o.book_id]}">Save</button>
                 <button type="button" class="btn-link" style="font-size:var(--f-sm)" :onclick="goalEdit = 0">Cancel</button>
               </form>
