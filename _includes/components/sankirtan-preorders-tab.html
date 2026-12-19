@@ -42,7 +42,7 @@
       .po-goal { text-align: center; cursor: default; }
       .po-goal-form { display: flex; align-items: center; justify-content: center; gap: var(--s-sm); flex-wrap: wrap; font-size: var(--f-sm); }
       .po-goal-form input { width: 5rem; }
-      .po-gauge-stats { display: flex; justify-content: space-between; gap: var(--s-sm); font-size: var(--f-sm); border-top: 1px solid var(--c-border); padding-top: var(--s-sm); }
+      .po-gauge-stats { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-xs) var(--s-sm); white-space: nowrap; font-size: var(--f-sm); border-top: 1px solid var(--c-border); padding-top: var(--s-sm); }
       .po-gauge-chips { display: flex; gap: var(--s-xs); flex-wrap: wrap; }
     </style>
     <template>
@@ -67,7 +67,7 @@
             <div class="po-gauge">
               <svg viewBox="0 0 120 66" aria-hidden="true">
                 <path class="po-track" d="M10 60 A50 50 0 0 1 110 60" pathLength="100"></path>
-                <path class="po-fill" d="M10 60 A50 50 0 0 1 110 60" pathLength="100" :style="{'stroke-dasharray': o.pct + ' 100'}"></path>
+                <path class="po-fill" d="M10 60 A50 50 0 0 1 110 60" pathLength="100" :style="{'stroke-dasharray': o.pct + ' 100', opacity: o.pct ? 1 : 0}"></path>
               </svg>
               <div class="po-gauge-num">
                 <span class="po-big" :text="o.copies"></span>
