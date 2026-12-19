@@ -1,5 +1,5 @@
 <define-element>
-  <sankirtan-tab-bar active:string="catalog" canmanage:boolean="false" leaderboard:boolean="false" ordercount:number="0" donationcount:number="0" full:boolean="true">
+  <sankirtan-tab-bar active:string="catalog" canmanage:boolean="false" leaderboard:boolean="false" ordercount:number="0" donationcount:number="0" preordercount:number="0" full:boolean="true">
     <style>:host { display: contents; }</style>
     <template>
       <!-- Phones: one pop-up menu instead of a row of tabs -->
@@ -13,6 +13,7 @@
         <option :if="full" value="events" :selected="active === 'events'">Events</option>
         <option value="newsletter" :selected="active === 'newsletter'">Newsletter</option>
         <option :if="full && canmanage" value="donations" :selected="active === 'donations'" :text="donationcount ? 'Donations (' + donationcount + ')' : 'Donations'"></option>
+        <option :if="full && canmanage" value="preorders" :selected="active === 'preorders'" :text="preordercount ? 'Pre-orders (' + preordercount + ')' : 'Pre-orders'"></option>
         <option :if="full && canmanage" value="order" :selected="active === 'order'" :text="ordercount ? 'Order (' + ordercount + ')' : 'Order'"></option>
       </select>
       <div class="pill-tabs m-hide" style="margin-bottom:var(--s-xl)" role="tablist">
@@ -44,6 +45,10 @@
           :class="{'pill-tab-active': active === 'donations'}"
           :onclick="emit('tabchange', 'donations')"
           :text="donationcount ? 'Donations (' + donationcount + ')' : 'Donations'"></button>
+        <button :if="full && canmanage" type="button" class="pill-tab" role="tab"
+          :class="{'pill-tab-active': active === 'preorders'}"
+          :onclick="emit('tabchange', 'preorders')"
+          :text="preordercount ? 'Pre-orders (' + preordercount + ')' : 'Pre-orders'"></button>
         <button :if="full && canmanage" type="button" class="pill-tab" role="tab"
           :class="{'pill-tab-active': active === 'order'}"
           :onclick="emit('tabchange', 'order')"

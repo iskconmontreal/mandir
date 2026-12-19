@@ -19,7 +19,7 @@ preloads:
     :onopenplaces="() => switchTab('places')"></sankirtan-stats>
 </div>
 
-<sankirtan-tab-bar :active="activeTab" :canmanage="can('sankirtan:manage')" :leaderboard="lbShown" :ordercount="draftBookIds.length" :donationcount="donationsTodo" :full="full"
+<sankirtan-tab-bar :active="activeTab" :canmanage="can('sankirtan:manage')" :leaderboard="lbShown" :ordercount="draftBookIds.length" :donationcount="donationsTodo" :preordercount="preordersOpen" :full="full"
   :ontabchange="e => switchTab(e.detail)">
 </sankirtan-tab-bar>
 
@@ -149,6 +149,16 @@ preloads:
   :onrecordsponsor="() => sponsorFormOpen = true">
 </sankirtan-donations-tab>
 
+<sankirtan-preorders-tab
+  :active="activeTab === 'preorders'"
+  :preorders="preorders"
+  :books="books"
+  :loading="preordersLoading"
+  :error="preordersErr"
+  :onreload="loadPreorders"
+  :onreloadbooks="loadBooks">
+</sankirtan-preorders-tab>
+
 <sankirtan-sponsorship-form
   :show="sponsorFormOpen"
   :onclose="() => sponsorFormOpen = false"
@@ -175,6 +185,7 @@ preloads:
 {% include components/sankirtan-events-tab.html %}
 {% include components/sankirtan-newsletter-tab.html %}
 {% include components/sankirtan-donations-tab.html %}
+{% include components/sankirtan-preorders-tab.html %}
 {% include components/sankirtan-sponsorship-form.html %}
 {% include components/sankirtan-order-tab.html %}
 
@@ -292,7 +303,7 @@ preloads:
     return [...by.values()].sort((a, b) => b.qty - a.qty || a.title.localeCompare(b.title))
   }
 
-  const VALID_TABS = full ? ['catalog', 'bbt', 'sessions', 'leaderboard', 'metrics', 'places', 'events', 'newsletter', 'donations', 'order'] : ['newsletter']
+  const VALID_TABS = full ? ['catalog', 'bbt', 'sessions', 'leaderboard', 'metrics', 'places', 'events', 'newsletter', 'donations', 'preorders', 'order'] : ['newsletter']
   const urlTab = () => {
     const t = new URLSearchParams(location.search).get('tab')
     return VALID_TABS.includes(t) ? t : VALID_TABS[0]
@@ -361,6 +372,25 @@ preloads:
     donationsErr: null,
     donationsTodo: 0,        // to verify + to send to the temple: the tab's counter
     templeEmail: '',
+    preorders: [],           // books reserved on the website with a deposit (goloka's pre-orders)
+    preordersLoading: false,
+    preordersErr: null,
+    preordersOpen: 0,        // reserved + told it arrived: the tab's counter
+
+    async loadPreorders() {
+      if (!auth.can('sankirtan:manage')) return
+      s.preordersLoading = true
+      s.preordersErr = null
+      try {
+        if (!api.listSankirtanPreorders) throw new Error('A newer version of Mandir is available — please hard-refresh the page')
+        s.preorders = (await api.listSankirtanPreorders()) || []
+        s.preordersOpen = s.preorders.filter(p => p.status === 'reserved' || p.status === 'arrived').length
+      } catch (e) {
+        s.preordersErr = e.message || 'Failed to load pre-orders'
+      } finally {
+        s.preordersLoading = false
+      }
+    },
 
     async loadDonations() {
       if (!auth.can('sankirtan:manage')) return
@@ -441,6 +471,7 @@ preloads:
       if (tab === 'metrics') { s.loadTopBooks(); s.loadMonthStats() }
       if (tab === 'events' && !s.eventsLoaded) s.loadEvents()
       if (tab === 'newsletter' && !s.newslettersLoaded) s.loadNewsletters()
+      if (tab === 'preorders') s.loadPreorders()   // new reservations arrive from the website
     },
 
     get lbShown() { return this.lbOn || auth.can('sankirtan:manage') },
@@ -749,6 +780,7 @@ preloads:
     s.loadOrgSettings()
     if (s.activeTab !== 'events') s.loadEvents()   // places link sessions to their events
     s.loadDonations()        // the tab shows how many wait for a check or for the temple
+    s.loadPreorders()        // the tab shows how many pre-orders are open
   }
   if (s.activeTab === 'leaderboard' && s.lbShown) s.loadLeaderboard()
   if (s.activeTab === 'metrics') { s.loadTopBooks(); s.loadMonthStats() }

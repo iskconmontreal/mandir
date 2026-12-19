@@ -1,0 +1,324 @@
+<!-- Pre-orders: books reserved on the website with a deposit (the book is
+     opened for pre-order in the Catalog). One card per book: how many copies
+     are reserved, then "Books arrived — tell everyone" (each buyer gets the
+     link to pay the rest) and "Write to everyone". A row paid at the temple is
+     recorded here; paid online, it records itself. -->
+<define-element>
+  <sankirtan-preorders-tab active:boolean="false" preorders:array books:array loading:boolean="false" error:string="">
+    <style>
+      :host { display: contents; }
+      .preorder-head { display: flex; align-items: flex-start; gap: var(--s-md); flex-wrap: wrap; }
+      .preorder-confirm { display: inline-flex; align-items: center; gap: var(--s-sm); flex-wrap: wrap; font-size: var(--f-sm); }
+      .preorder-card > .preorder-confirm { display: flex; margin-top: var(--s-md); }
+      .preorder-write { display: flex; flex-direction: column; gap: var(--s-sm); margin-top: var(--s-md); max-width: 36rem; }
+      .preorder-row { margin-top: var(--s-md); padding-top: var(--s-md); border-top: 1px solid var(--c-border); }
+      .preorder-row.is-done { opacity: 0.6; }
+      .preorder-line { display: flex; align-items: center; gap: var(--s-md); flex-wrap: wrap; }
+      .preorder-money { display: flex; flex-direction: column; align-items: flex-end; min-width: 7rem; font-size: var(--f-sm); }
+      .preorder-actions { display: flex; align-items: center; gap: var(--s-sm); flex-wrap: wrap; margin-top: var(--s-sm); }
+      .preorder-confirm select { width: auto; }
+      .po-header h2 { margin: 0; font-size: var(--f-xl); }
+      .po-header p { margin: var(--s-xs) 0 0; max-width: 46rem; }
+      .po-header { margin-bottom: var(--s-lg); }
+      .po-subhead { margin: var(--s-xl) 0 0; font-size: var(--f-lg); }
+      .po-overview { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--s-md); }
+      .po-gauge-card { display: flex; flex-direction: column; gap: var(--s-sm); padding: var(--s-md); cursor: pointer; transition: border-color .2s, box-shadow .2s; }
+      .po-gauge-card:hover, .po-gauge-card:focus-visible { border-color: var(--c-accent); box-shadow: 0 0.25rem 1rem var(--c-accent-hover); outline: none; }
+      .po-gauge-title { display: flex; flex-direction: column; min-height: 2.75rem; }
+      .po-gauge-title b { line-height: 1.3; }
+      .po-gauge-title .dim { font-size: var(--f-sm); }
+      .po-gauge { position: relative; width: 100%; max-width: 13rem; margin: 0 auto; }
+      .po-gauge svg { display: block; width: 100%; overflow: visible; }
+      .po-track, .po-fill { fill: none; stroke-width: 10; stroke-linecap: round; }
+      .po-track { stroke: var(--c-accent-hover); }
+      .po-fill { stroke: var(--c-accent); stroke-dasharray: 0 100; transition: stroke-dasharray .8s cubic-bezier(.2, .8, .2, 1), stroke .3s; }
+      .po-gauge-card.is-reached .po-fill { stroke: var(--c-ok); }
+      .po-gauge-card.is-reached .po-track { stroke: var(--c-ok-active); }
+      .po-gauge-num { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+      .po-big { font-size: var(--f-3xl); font-weight: var(--f-wt-b); letter-spacing: -0.02em; }
+      .po-gauge-num .dim { font-size: var(--f-sm); }
+      .po-gauge-state { text-align: center; font-size: var(--f-sm); color: var(--c-text-dim); }
+      .po-gauge-card.is-reached .po-gauge-state { color: var(--c-ok); font-weight: var(--f-wt-b); }
+      .po-goal { text-align: center; cursor: default; }
+      .po-goal-form { display: flex; align-items: center; justify-content: center; gap: var(--s-sm); flex-wrap: wrap; font-size: var(--f-sm); }
+      .po-goal-form input { width: 5rem; }
+      .po-gauge-stats { display: flex; justify-content: space-between; gap: var(--s-sm); font-size: var(--f-sm); border-top: 1px solid var(--c-border); padding-top: var(--s-sm); }
+      .po-gauge-chips { display: flex; gap: var(--s-xs); flex-wrap: wrap; }
+    </style>
+    <template>
+      <section :if="active">
+
+        <div :if="error" class="login-error" :text="error"></div>
+
+        <header class="po-header">
+          <h2>Pre-orders</h2>
+          <p>Books people reserved with a deposit. Order once the goal is reached, then press “Books arrived”.</p>
+          <p class="dim" style="font-size:var(--f-sm)">To open a book for pre-order, edit it in the Catalog.</p>
+        </header>
+
+        <!-- Overview: one gauge per book — copies reserved against the goal -->
+        <div :if="overview().length" class="po-overview">
+          <div :each="o in overview()" class="card po-gauge-card" :class="{'is-reached': o.reached}"
+            role="button" tabindex="0" :onclick="e => goTo(o.book_id, e)" :onkeydown="e => e.key === 'Enter' && goTo(o.book_id)">
+            <div class="po-gauge-title">
+              <b :text="o.title"></b>
+              <span :if="o.sub" class="dim" :text="o.sub"></span>
+            </div>
+            <div class="po-gauge">
+              <svg viewBox="0 0 120 66" aria-hidden="true">
+                <path class="po-track" d="M10 60 A50 50 0 0 1 110 60" pathLength="100"></path>
+                <path class="po-fill" d="M10 60 A50 50 0 0 1 110 60" pathLength="100" :style="{'stroke-dasharray': o.pct + ' 100'}"></path>
+              </svg>
+              <div class="po-gauge-num">
+                <span class="po-big" :text="o.copies"></span>
+                <span class="dim" :text="o.goal ? 'of ' + o.goal + ' copies' : (o.copies === 1 ? 'copy reserved' : 'copies reserved')"></span>
+              </div>
+            </div>
+            <div class="po-gauge-state"
+              :text="o.reached ? 'Goal reached — time to order' : o.goal ? Math.round(o.copies / o.goal * 100) + ' % of the goal · ' + (o.goal - o.copies) + ' more to go' : 'No goal yet'"></div>
+
+            <div class="po-goal">
+              <span :if="goalEdit !== o.book_id">
+                <button type="button" class="btn-link" style="font-size:var(--f-sm)" :onclick="editGoal(o)"
+                  :text="o.goal ? 'Goal: ' + o.goal + ' copies ✎' : 'Set a goal'"></button>
+              </span>
+              <form :if="goalEdit === o.book_id" class="po-goal-form" :onsubmit.prevent="saveGoal(o)">
+                <label class="dim" :for="'po-goal-' + o.book_id">Copies needed</label>
+                <input :id="'po-goal-' + o.book_id" type="number" min="0" max="10000" step="1" :value="goalValue" :oninput="e => goalValue = e.target.value">
+                <button type="submit" class="btn btn-primary btn-sm" :class="{'btn-loading': busy['g' + o.book_id]}">Save</button>
+                <button type="button" class="btn-link" style="font-size:var(--f-sm)" :onclick="goalEdit = 0">Cancel</button>
+              </form>
+            </div>
+
+            <div class="po-gauge-stats">
+              <span :text="o.people + (o.people === 1 ? ' person' : ' people') + ' waiting'"></span>
+              <span :text="'Deposits $' + fmtAmt(o.deposits)"></span>
+            </div>
+            <div class="po-gauge-chips">
+              <span class="badge cat-amber" :text="o.reserved + ' reserved'"></span>
+              <span class="badge cat-blue" :text="o.arrived + ' told it arrived'"></span>
+              <span class="badge cat-green" :text="o.paid + ' paid'"></span>
+            </div>
+          </div>
+        </div>
+
+        <div :if="loading" class="dim" style="padding:var(--s-lg); text-align:center">Loading…</div>
+        <div :if="!loading && !error && !groups().length" class="dim" style="padding:var(--s-lg); text-align:center">No pre-orders yet.</div>
+
+        <h3 :if="groups().length" class="po-subhead">By book</h3>
+        <div :each="g in groups()" class="card preorder-card" :id="'po-book-' + g.book_id" style="margin-top:var(--s-md); padding:var(--s-md)">
+          <div class="preorder-head">
+            <div style="flex:1; min-width:12rem">
+              <h3 style="margin:0; font-size:var(--f-lg)" :text="g.title"></h3>
+              <span class="dim" style="font-size:var(--f-sm)"
+                :text="g.copies ? g.copies + (g.copies === 1 ? ' copy reserved' : ' copies reserved') + ' · deposits $' + fmtAmt(g.deposits) : 'Nothing open'"></span>
+            </div>
+            <div :if="g.open.length" style="display:flex; gap:var(--s-sm); flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" :onclick="ask('arrived', g.book_id)">Books arrived — tell everyone</button>
+              <button type="button" class="btn btn-outline btn-sm" :onclick="startWrite(g)">Write to everyone</button>
+            </div>
+          </div>
+
+          <!-- "Books arrived": who gets the email -->
+          <div :if="asking.kind === 'arrived' && asking.key === g.book_id" class="preorder-confirm">
+            <span :text="'Email ' + g.open.length + (g.open.length === 1 ? ' person' : ' people') + ' that the book has arrived? Each gets the link to pay the rest.'"></span>
+            <button type="button" class="btn btn-primary btn-sm" :class="{'btn-loading': busy['b' + g.book_id]}" :onclick="arrived({ book_id: g.book_id }, 'b' + g.book_id)">Yes, send</button>
+            <button type="button" class="btn-link" style="font-size:var(--f-sm)" :onclick="ask()">No</button>
+          </div>
+
+          <!-- "Write to everyone": one message to every open pre-order of this book -->
+          <form :if="writing === g.book_id" class="preorder-write" :onsubmit.prevent="write(g)">
+            <span class="dim" style="font-size:var(--f-sm)" :text="'Goes to ' + g.open.length + (g.open.length === 1 ? ' person' : ' people') + ' (everyone waiting for this book). Replies come to the sankirtan Gmail.'"></span>
+            <input type="text" maxlength="200" placeholder="Subject" :value="subject" :oninput="e => subject = e.target.value">
+            <textarea rows="4" maxlength="5000" placeholder="Your message" :value="message" :oninput="e => message = e.target.value"></textarea>
+            <div style="display:flex; gap:var(--s-sm); align-items:center">
+              <button type="submit" class="btn btn-primary btn-sm" :class="{'btn-loading': busy['w' + g.book_id]}">Send</button>
+              <button type="button" class="btn-link" style="font-size:var(--f-sm)" :onclick="writing = 0">Cancel</button>
+            </div>
+          </form>
+
+          <div :each="p in g.open.concat(shownDone[g.book_id] ? g.done : [])" class="preorder-row" :class="{'is-done': p.status === 'paid' || p.status === 'cancelled'}">
+            <div class="preorder-line">
+              <div style="flex:1; min-width:10rem; display:flex; flex-direction:column">
+                <span style="font-weight:var(--f-wt-b)" :text="p.buyer_name || 'No name'"></span>
+                <span class="dim" style="font-size:var(--f-sm); overflow-wrap:anywhere">
+                  <span :text="fmtDay(p.occurred_at || p.created_at)"></span>
+                  <a :if="p.buyer_email" :href="'mailto:' + p.buyer_email" :text="' · ' + p.buyer_email"></a>
+                  <a :if="p.buyer_phone" :href="'tel:' + p.buyer_phone.replace(/\s+/g, '')" :text="' · ' + p.buyer_phone"></a>
+                  <span style="opacity:.6; font-size:var(--f-xs)" :text="' · ' + p.ref"></span>
+                </span>
+              </div>
+              <span class="badge cat-gray" :text="'× ' + p.qty"></span>
+              <span class="badge" :class="({ reserved: 'cat-amber', arrived: 'cat-blue', paid: 'cat-green', cancelled: 'cat-gray' })[p.status]"
+                :text="({ reserved: 'Reserved', arrived: 'Told it arrived', paid: 'Paid' + (p.paid_with ? ' · ' + p.paid_with : ''), cancelled: 'Cancelled' })[p.status] || p.status"></span>
+              <span class="preorder-money">
+                <span :text="'Deposit $' + fmtAmt(p.deposit_cents)"></span>
+                <span :if="p.status !== 'paid' && p.status !== 'cancelled'" class="dim" :text="'Rest $' + fmtAmt(rest(p))"></span>
+              </span>
+            </div>
+
+            <div :if="p.status === 'reserved' || p.status === 'arrived'" class="preorder-actions">
+              <button :if="!(asking.key === p.ref)" type="button" class="btn btn-outline btn-sm" :onclick="ask('paid', p.ref)">Paid at the temple</button>
+              <button :if="p.status === 'arrived' && !(asking.key === p.ref)" type="button" class="btn-link" style="font-size:var(--f-sm)"
+                :class="{'btn-loading': busy[p.ref]}" :onclick="arrived({ ref: p.ref }, p.ref)">Send the arrived email again</button>
+              <button :if="!(asking.key === p.ref)" type="button" class="btn-link" style="font-size:var(--f-sm); color:var(--c-err)" :onclick="ask('cancel', p.ref)">Cancel</button>
+
+              <span :if="asking.kind === 'paid' && asking.key === p.ref" class="preorder-confirm">
+                <span :text="'Rest of $' + fmtAmt(rest(p)) + ' paid with'"></span>
+                <select :onchange="e => payWith = e.target.value">
+                  <option :each="m in ['Cash', 'Card', 'Interac']" :value="m" :selected="payWith === m" :text="m"></option>
+                </select>
+                <span class="dim" style="font-size:var(--f-sm)">This records the sale and marks the book handed over.</span>
+                <button type="button" class="btn btn-primary btn-sm" :class="{'btn-loading': busy[p.ref]}" :onclick="pay(p)">Record the sale</button>
+                <button type="button" class="btn-link" style="font-size:var(--f-sm)" :onclick="ask()">No</button>
+              </span>
+              <span :if="asking.kind === 'cancel' && asking.key === p.ref" class="preorder-confirm">
+                <span class="dim" style="font-size:var(--f-sm)">Refund the deposit in Stripe yourself; this only marks it cancelled.</span>
+                <button type="button" class="btn btn-danger btn-sm" :class="{'btn-loading': busy[p.ref]}" :onclick="cancel(p)">Yes, cancel</button>
+                <button type="button" class="btn-link" style="font-size:var(--f-sm)" :onclick="ask()">No</button>
+              </span>
+            </div>
+          </div>
+
+          <button :if="g.done.length" type="button" class="btn-link" style="font-size:var(--f-sm); margin-top:var(--s-sm)"
+            :onclick="toggleDone(g.book_id)"
+            :text="(shownDone[g.book_id] ? 'Hide done' : 'Show done') + ' (' + g.done.length + ')'"></button>
+        </div>
+
+      </section>
+    </template>
+    <script>
+      // fmtAmt, api, toast injected via setupProcessor
+      this.asking = {}      // { kind: arrived|paid|cancel, key: book_id or ref } — the one question showing
+      this.busy = {}
+      this.shownDone = {}   // book_id → paid/cancelled rows shown
+      this.writing = 0      // book_id whose "Write to everyone" form is open
+      this.subject = ''
+      this.message = ''
+      this.payWith = 'Cash'
+      this.goalEdit = 0     // book_id whose goal is being typed
+      this.goalValue = ''
+
+      // Overview: every book open for pre-order or with open reservations.
+      this.overview = function() {
+        var self = this, by = {}
+        var card = function(id, title) {
+          return by[id] || (by[id] = { book_id: id, title: title, sub: '', goal: 0, copies: 0, people: 0, deposits: 0, reserved: 0, arrived: 0, paid: 0, open: false })
+        }
+        ;(self.books || []).forEach(function(b) {
+          if (!b.preorder_open || b.is_stack) return
+          var o = card(b.id, b.title)
+          o.open = true
+        })
+        ;(self.preorders || []).forEach(function(p) {
+          var o = card(p.book_id, p.title)
+          if (self.isOpen(p)) { o.copies += p.qty || 0; o.people++; o.deposits += p.deposit_cents || 0 }
+          if (p.status === 'reserved') o.reserved++
+          else if (p.status === 'arrived') o.arrived++
+          else if (p.status === 'paid') o.paid++
+        })
+        var byId = {}
+        ;(self.books || []).forEach(function(b) { byId[b.id] = b })
+        return Object.keys(by).map(function(k) {
+          var o = by[k], b = byId[o.book_id]
+          if (b) {
+            o.title = b.title
+            o.goal = b.preorder_goal || 0
+            var cover = ({ S: 'Softcover', H: 'Hardcover' })[(b.category || '')[0]]
+            o.sub = [b.language, cover].filter(Boolean).join(' · ')
+          }
+          o.reached = o.goal > 0 && o.copies >= o.goal
+          o.pct = o.goal ? Math.min(100, Math.round(o.copies / o.goal * 100)) : 0
+          return o
+        }).filter(function(o) { return o.open || o.people > 0 })
+          .sort(function(a, b) { return (b.reached - a.reached) || (b.copies - a.copies) || a.title.localeCompare(b.title) })
+      }
+      this.goTo = function(id, e) {
+        if (e && e.target.closest('.po-goal')) return   // typing the goal is not a click on the card
+        var el = document.getElementById('po-book-' + id)
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+      this.editGoal = function(o) { this.goalEdit = o.book_id; this.goalValue = o.goal || '' }
+      this.saveGoal = function(o) {
+        var self = this, key = 'g' + o.book_id, n = parseInt(self.goalValue, 10) || 0
+        if (n < 0 || n > 10000) { self.toast && self.toast('Enter a number of copies', 'error'); return }
+        if (self.busy[key]) return
+        self.setBusy(key, true)
+        self.api.setSankirtanPreorderGoal(o.book_id, n)
+          .then(function() { self.toast && self.toast(n ? 'Goal: ' + n + ' copies' : 'Goal removed', 'success'); self.goalEdit = 0; self.emit('reloadbooks') })
+          .catch(function(e) { self.toast && self.toast(e.message || 'Could not save the goal', 'error') })
+          .finally(function() { self.setBusy(key, false) })
+      }
+
+      this.isOpen = function(p) { return p.status === 'reserved' || p.status === 'arrived' }
+      this.rest = function(p) { return Math.max(0, (p.unit_cents || 0) * (p.qty || 0) - (p.deposit_cents || 0)) }
+      // One card per book: open pre-orders first (oldest first), books with something open on top.
+      this.groups = function() {
+        var self = this, by = {}
+        ;(self.preorders || []).forEach(function(p) {
+          var g = by[p.book_id] || (by[p.book_id] = { book_id: p.book_id, title: p.title, open: [], done: [], copies: 0, deposits: 0, last: '' })
+          if (self.isOpen(p)) { g.open.push(p); g.copies += p.qty || 0; g.deposits += p.deposit_cents || 0 }
+          else g.done.push(p)
+          if ((p.created_at || '') > g.last) g.last = p.created_at || ''
+        })
+        return Object.keys(by).map(function(k) {
+          var g = by[k]
+          g.open.sort(function(a, b) { return (a.created_at || '') < (b.created_at || '') ? -1 : 1 })
+          return g
+        }).sort(function(a, b) { return (b.open.length > 0) - (a.open.length > 0) || (a.last < b.last ? 1 : -1) })
+      }
+      this.fmtDay = function(day) {
+        if (!day) return ''
+        return new Date(day.slice(0, 10) + 'T12:00:00').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+      }
+      // Replaced rather than mutated — sprae doesn't track an in-place edit here.
+      this.setBusy = function(key, on) { var n = Object.assign({}, this.busy); if (on) n[key] = true; else delete n[key]; this.busy = n }
+      this.ask = function(kind, key) { this.asking = kind ? { kind: kind, key: key } : {}; this.payWith = 'Cash' }
+      this.toggleDone = function(id) { var n = Object.assign({}, this.shownDone); if (n[id]) delete n[id]; else n[id] = true; this.shownDone = n }
+      this.startWrite = function(g) { this.writing = this.writing === g.book_id ? 0 : g.book_id; this.subject = ''; this.message = ''; this.ask() }
+      this.report = function(res, what) {
+        var failed = (res && res.failed) || []
+        this.toast && this.toast(what + ' sent to ' + (res.sent || 0) + ((res.sent || 0) === 1 ? ' person' : ' people')
+          + (failed.length ? ' — not sent (no email?): ' + failed.join(', ') : ''), failed.length ? 'error' : 'success')
+      }
+
+      this.arrived = function(target, key) {
+        var self = this
+        if (self.busy[key]) return
+        self.setBusy(key, true)
+        self.api.notifySankirtanPreordersArrived(target)
+          .then(function(res) { self.report(res, 'Arrived email'); self.ask(); self.emit('reload') })
+          .catch(function(e) { self.toast && self.toast(e.message || 'The email could not be sent', 'error') })
+          .finally(function() { self.setBusy(key, false) })
+      }
+      this.write = function(g) {
+        var self = this, key = 'w' + g.book_id
+        if (!self.subject.trim() || !self.message.trim()) { self.toast && self.toast('Write a subject and a message', 'error'); return }
+        if (self.busy[key]) return
+        self.setBusy(key, true)
+        self.api.messageSankirtanPreorders({ book_id: g.book_id, subject: self.subject.trim(), message: self.message.trim() })
+          .then(function(res) { self.report(res, 'Message'); self.writing = 0 })
+          .catch(function(e) { self.toast && self.toast(e.message || 'The message could not be sent', 'error') })
+          .finally(function() { self.setBusy(key, false) })
+      }
+      this.pay = function(p) {
+        var self = this
+        if (self.busy[p.ref]) return
+        self.setBusy(p.ref, true)
+        self.api.paySankirtanPreorder(p.ref, self.payWith)
+          .then(function() { self.toast && self.toast('Sale recorded — book handed over', 'success'); self.ask(); self.emit('reload') })
+          .catch(function(e) { self.toast && self.toast(e.message || 'Could not record the sale', 'error') })
+          .finally(function() { self.setBusy(p.ref, false) })
+      }
+      this.cancel = function(p) {
+        var self = this
+        if (self.busy[p.ref]) return
+        self.setBusy(p.ref, true)
+        self.api.setSankirtanPreorderStatus(p.ref, 'cancelled')
+          .then(function() { self.toast && self.toast('Pre-order cancelled', 'success'); self.ask(); self.emit('reload') })
+          .catch(function(e) { self.toast && self.toast(e.message || 'Could not cancel', 'error') })
+          .finally(function() { self.setBusy(p.ref, false) })
+      }
+    </script>
+  </sankirtan-preorders-tab>
+</define-element>

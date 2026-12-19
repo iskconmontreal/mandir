@@ -256,4 +256,10 @@
   .perm-row { padding: var(--s-sm) 0; gap: var(--s-xs) var(--s-md); }
   .perm-actions { gap: var(--s-sm); }
   .perm-actions .badge { min-height: 2.25rem; padding-left: var(--s-md); padding-right: var(--s-md); font-size: var(--f-sm); }
+
+  /* Pre-orders — the amounts drop under the name, buttons fill the width */
+  .preorder-line .preorder-money { flex: 1 0 100%; flex-direction: row; align-items: baseline; gap: var(--s-md); min-width: 0; }
+  .preorder-head .btn, .preorder-actions .btn { flex: 1 1 auto; }
+  .po-overview { grid-template-columns: 1fr; }
+  .po-gauge { max-width: 15rem; }
 }
