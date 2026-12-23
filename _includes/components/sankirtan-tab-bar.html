@@ -1,6 +1,11 @@
 <define-element>
   <sankirtan-tab-bar active:string="catalog" canmanage:boolean="false" leaderboard:boolean="false" ordercount:number="0" donationcount:number="0" preordercount:number="0" full:boolean="true">
-    <style>:host { display: contents; }</style>
+    <style>
+      :host { display: contents; }
+      /* Twelve tabs: tighter, and a second row on a narrow window, so none is cut */
+      .pill-tabs { flex-wrap: wrap; overflow: visible; }
+      .pill-tab { padding-inline: var(--s-sm); }
+    </style>
     <template>
       <!-- Phones: one pop-up menu instead of a row of tabs -->
       <select class="m-only tab-select" aria-label="Sankirtan section" :onchange="e => emit('tabchange', e.target.value)">

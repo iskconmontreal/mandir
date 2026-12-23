@@ -85,3 +85,25 @@ test('e2e: an invoice for boxes of books, then its files, status and template', 
     await page.screenshot({ path: `${process.env.SHOT}/phone.png` })
   }
 })
+
+test('e2e: every Sankirtan tab is visible, counters included', async ({ page }) => {
+  await loginAsReal(page, 'admin')
+  await page.goto('/app/sankirtan/?tab=sessions')
+  const bar = page.locator('sankirtan-tab-bar .pill-tabs')
+  await expect(bar).toBeVisible({ timeout: 15_000 })
+  await page.evaluate(() => {
+    const el = document.querySelector('sankirtan-tab-bar')
+    el.donationcount = 13; el.preordercount = 12; el.ordercount = 11
+  })
+  await expect(bar.locator('.pill-count')).toHaveCount(3)
+  for (const width of [1280, 820]) {
+    await page.setViewportSize({ width, height: 800 })
+    const cut = await bar.evaluate(b => {
+      const r = b.getBoundingClientRect()
+      return [...b.querySelectorAll('.pill-tab')].filter(t => t.getBoundingClientRect().right > r.right + 1).map(t => t.textContent)
+    })
+    expect(cut).toEqual([])
+    if (width === 1280) expect((await bar.boundingBox()).height).toBeLessThan(60)   // one row
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/tabs-${width}.png`, clip: { x: 0, y: 0, width, height: 480 } })
+  }
+})
