@@ -137,10 +137,15 @@
                 </div>
                 <div class="inv-markup">
                   <label for="inv-markup">Added for storage</label>
-                  <input id="inv-markup" type="text" inputmode="decimal" class="inv-num" :value="markup" :oninput="e => typeMarkup(e.target.value)">
+                  <input id="inv-markup" type="text" inputmode="decimal" class="inv-num" :value="markup" :oninput="e => { markup = e.target.value; repriceAll() }">
                   <span>%</span>
                 </div>
-                <p class="dim inv-small" style="margin:0 0 var(--s-md)">Price = what the book cost the temple + this. The client sees only the final price. A price you type yourself stays as it is.</p>
+                <div class="inv-markup">
+                  <label for="inv-markup-more">Added when transport is not known</label>
+                  <input id="inv-markup-more" type="text" inputmode="decimal" class="inv-num" :value="markupMore" :oninput="e => { markupMore = e.target.value; repriceAll() }">
+                  <span>%</span>
+                </div>
+                <p class="dim inv-small" style="margin:0 0 var(--s-md)">Price = what the book cost the temple + one of these. The client sees only the final price. A price you type yourself stays as it is.</p>
                 <div class="inv-line-main is-labels" :hidden="!lines.length"><span>Description</span><span class="inv-num">Qty</span><span class="inv-num">Price</span><span class="inv-num">Amount</span><span></span></div>
                 <div :each="l in lines" class="inv-line">
                   <div class="inv-line-main">
@@ -157,7 +162,7 @@
                     </span>
                     <span class="inv-why" :class="{'is-unsure': l.unsure}" :text="why(l)"></span>
                     <button type="button" class="btn-link inv-small" :hidden="l.auto || !l.cost" :onclick="useCost(l)"
-                      :text="'Use cost + ' + (markup || 0) + '%: $' + fmtAmt(marked(l.cost))"></button>
+                      :text="'Use cost + ' + percent(l) + '%: $' + fmtAmt(marked(l))"></button>
                     <button type="button" class="btn-link inv-small" :hidden="!l.retail || cents(l.price) === l.retail" :onclick="typePrice(l, (l.retail / 100).toFixed(2))"
                       :text="'Use retail: $' + fmtAmt(l.retail)"></button>
                   </div>
@@ -207,8 +212,9 @@
       this.contact = ''
       this.day = ''
       this.number = ''
-      this.lines = []       // { key, book_id, description, qty, price, box, boxes, cost, from, unsure, looking, auto, retail }
-      this.markup = '20'    // % added to the cost; not saved, only the final price is
+      this.lines = []       // { key, book_id, description, qty, price, box, boxes, cost, from, unsure, noTransport, looking, auto, retail }
+      this.markup = '20'      // % added to the cost; not saved, only the final price is
+      this.markupMore = '35'  // the same when no order tells the transport
       this.gst = ''
       this.qst = ''
       this.note = ''
@@ -271,6 +277,7 @@
         self.note = v ? v.note : ''
         costs.clear()
         self.markup = '20'
+        self.markupMore = '35'
         self.lines = (v ? v.items : []).map(function(it) {
           return self.newLine({ book_id: it.book_id || 0, description: it.description, qty: String(it.qty), price: (it.unit_cents / 100).toFixed(2) })
         })
@@ -301,7 +308,7 @@
       // ── lines ──
       this.newLine = function(o) {
         return { key: nextKey++, book_id: o.book_id || 0, description: o.description || '', qty: o.qty || '1', price: o.price || '',
-          box: o.box || 0, boxes: '', cost: 0, from: '', unsure: false, looking: false, auto: !!o.auto, retail: 0 }
+          box: o.box || 0, boxes: '', cost: 0, from: '', unsure: false, noTransport: false, looking: false, auto: !!o.auto, retail: 0 }
       }
       this.bookText = function(b) {
         var cover = b.is_stack ? '' : ({ S: 'soft cover', H: 'hard cover' })[(b.category || '')[0]]
@@ -335,11 +342,11 @@
       this.addLine = function() { this.lines = this.lines.concat([this.newLine({})]) }
 
       // ── prices: what the book cost, plus the storage percentage ──
-      this.marked = function(cost) { return Math.round(cost * (10000 + this.cents(this.markup)) / 10000) }
-      this.reprice = function(l) { if (l.auto && l.cost && !isNaN(this.marked(l.cost))) l.price = (this.marked(l.cost) / 100).toFixed(2) }
-      this.typeMarkup = function(v) {
+      this.percent = function(l) { return (l.noTransport ? this.markupMore : this.markup) || 0 }
+      this.marked = function(l) { return Math.round(l.cost * (10000 + this.cents(this.percent(l))) / 10000) }
+      this.reprice = function(l) { if (l.auto && l.cost && !isNaN(this.marked(l))) l.price = (this.marked(l) / 100).toFixed(2) }
+      this.repriceAll = function() {
         var self = this
-        self.markup = v
         self.lines.forEach(function(l) { self.reprice(l) })
       }
       this.typePrice = function(l, v) { l.auto = false; l.price = v }
@@ -347,7 +354,7 @@
       this.why = function(l) {
         if (l.looking) return 'Looking up the cost…'
         if (!l.cost) return 'No cost known for this book: type the price'
-        return 'Cost $' + this.fmtAmt(l.cost) + (l.auto ? ' + ' + (this.markup || 0) + '% = $' + l.price : '') + ' · ' + l.from
+        return 'Cost $' + this.fmtAmt(l.cost) + (l.auto ? ' + ' + this.percent(l) + '% = $' + l.price : '') + ' · ' + l.from
       }
       // Orders holding the book, newest first: they know the books per box and the real cost.
       this.ordersOf = function(id) {
@@ -361,7 +368,7 @@
           var c = (r.lines || []).find(function(x) { return x.book_id === id })
           if (!c || !c.cost_with_fees_cents) return null
           var t = r.transport_cad_cents > 0, f = r.other_fees_cad_cents > 0
-          return { cents: c.cost_with_fees_cents, transport: t, unsure: !t || !f, from: (t && f ? 'with transport and customs' : t ? 'with transport, customs not recorded yet'
+          return { cents: c.cost_with_fees_cents, transport: t, unsure: t && !f, from: (t && f ? 'with transport and customs' : t ? 'with transport, customs not recorded yet'
             : f ? 'with customs, transport not recorded yet' : 'without transport and customs, not recorded yet') + ' (order ' + order.id + ')' }
         }).catch(function() { costs.delete(order.id); return null })
       }
@@ -376,13 +383,14 @@
           if (!l) return
           found = found.filter(Boolean)
           var c = found.find(function(x) { return x.transport }) || found[0]
-            || { cents: b ? b.cost_cents || 0 : 0, unsure: true, from: 'catalog cost, transport and customs may be missing' }
+            || { cents: b ? b.cost_cents || 0 : 0, from: 'catalog cost, transport and customs not known' }
           l.cost = c.cents
           l.from = c.from
-          l.unsure = c.unsure
+          l.unsure = !c.cents || !!c.unsure
+          l.noTransport = !c.transport
           l.looking = false
           // A saved price that is still cost + % keeps following the percentage.
-          if (l.cost && self.cents(l.price) === self.marked(l.cost)) l.auto = true
+          if (l.cost && self.cents(l.price) === self.marked(l)) l.auto = true
           self.reprice(l)
         })
       }
@@ -418,7 +426,7 @@
         if (self.saving) return
         if (!self.client.trim()) { self.err = 'Say who the invoice is for'; return }
         if (!self.lines.length) { self.err = 'Add at least one line'; return }
-        if (isNaN(self.cents(self.markup))) { self.err = 'Check the percentage added for storage'; return }
+        if (isNaN(self.cents(self.markup)) || isNaN(self.cents(self.markupMore))) { self.err = 'Check the percentages added to the cost'; return }
         for (var l of self.lines) {
           if (l.looking) { self.err = 'Still looking up a cost, try again in a moment'; return }
           if (!l.description.trim()) { self.err = 'A line has no description'; return }

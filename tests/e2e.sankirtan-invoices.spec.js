@@ -149,7 +149,7 @@ test('e2e: many books on one invoice, typed one after the other', async ({ page 
   await expect(form).toContainText('4 lines · 13 copies')
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/many.png` })
   await form.getByRole('button', { name: 'Save invoice' }).click()
-  await expect(page.locator('.inv-row', { hasText: client })).toContainText('$15.60', { timeout: 15_000 })
+  await expect(page.locator('.inv-row', { hasText: client })).toContainText('$17.55', { timeout: 15_000 })
 })
 
 test('e2e: the storage percentage, the book list and typed prices', async ({ page }) => {
@@ -171,19 +171,21 @@ test('e2e: the storage percentage, the book list and typed prices', async ({ pag
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   const price = form.getByLabel('Price'), why = form.locator('.inv-why')
-  await expect(price).toHaveValue('12.00')
-  await expect(why).toContainText('transport and customs may be missing')
+  await expect(price).toHaveValue('13.50')
+  await expect(why).toContainText('+ 35% = $13.50 · catalog cost, transport and customs not known')
   await find.fill(`Aaa ${stamp}`)
   await page.keyboard.press('Enter')
-  await expect(price.nth(1)).toHaveValue('5.40')
+  await expect(price.nth(1)).toHaveValue('6.08')
 
   // A typed price stays; the others follow the percentage.
   await price.nth(0).fill('11')
-  await form.getByLabel('Added for storage').fill('10')
+  await form.getByLabel('Added for storage').fill('50')   // not for these books
+  await expect(price.nth(1)).toHaveValue('6.08')
+  await form.getByLabel('Added when transport is not known').fill('10')
   await expect(price.nth(1)).toHaveValue('4.95')
   await expect(price.nth(0)).toHaveValue('11')
   await form.getByRole('button', { name: 'Use cost + 10%: $11.00' }).click()
-  await form.getByLabel('Added for storage').fill('')
+  await form.getByLabel('Added when transport is not known').fill('')
   await expect(price.nth(0)).toHaveValue('10.00')
   await form.getByRole('button', { name: 'Use retail: $15.00' }).nth(1).click()
   await expect(price.nth(1)).toHaveValue('15.00')
