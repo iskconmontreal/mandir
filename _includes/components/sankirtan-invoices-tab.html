@@ -14,7 +14,13 @@
       .inv-who { flex: 1; min-width: 12rem; display: flex; flex-direction: column; }
       .inv-who b, .inv-total { font-weight: var(--f-wt-b); }
       .inv-actions { display: flex; align-items: center; gap: var(--s-sm); flex-wrap: wrap; }
-      .inv-actions select { width: auto; }
+      .inv-steps { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-lg); background: var(--c-neutral-hover); }
+      .inv-step { min-height: 2rem; padding: 0 var(--s-md); border: 0; border-radius: calc(var(--r-lg) - 2px); background: transparent; color: var(--c-text-dim); font: inherit; font-size: var(--f-sm); font-weight: var(--f-wt-b); cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
+      .inv-step:hover { color: var(--c-text); }
+      .inv-step:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+      .inv-step[aria-pressed="true"] { background: var(--c-surface); color: var(--c-text); box-shadow: var(--sh-sm); }
+      .inv-step.is-sent[aria-pressed="true"] { background: var(--c-cat-blue-bg); color: var(--c-cat-blue); }
+      .inv-step.is-paid[aria-pressed="true"] { background: var(--c-cat-green-bg); color: color-mix(in srgb, var(--c-ok) 75%, var(--c-text)); }
       .inv-template { display: flex; align-items: center; gap: var(--s-md); flex-wrap: wrap; margin-top: var(--s-xl); padding: var(--s-md); }
       .inv-modal { max-width: 48rem; }
       .inv-line { border-top: 1px solid var(--c-border); padding: var(--s-sm) 0; }
@@ -32,6 +38,7 @@
       .inv-found button:hover, .inv-found button:focus-visible { background: var(--c-accent-hover); }
       .inv-sum { display: flex; justify-content: flex-end; align-items: baseline; gap: var(--s-md); font-size: var(--f-lg); }
       @media (max-width: 48rem) {
+        .inv-step { min-height: var(--h-tap); }
         .inv-line-main.is-labels { display: none; }
         .inv-line-main { grid-template-columns: 1fr 1fr 1fr var(--h-tap); }
         .inv-line-main > :first-child { grid-column: 1 / -1; }
@@ -60,14 +67,17 @@
           </div>
           <span class="inv-total" :text="'$' + fmtAmt(v.total_cents)"></span>
           <div class="inv-actions">
-            <select :aria-label="'Status of invoice ' + v.number" :onchange="e => setStatus(v, e.target.value)">
-              <option :each="st in ['draft', 'sent', 'paid', 'cancelled']" :value="st" :selected="v.status === st"
-                :text="({ draft: 'Draft', sent: 'Sent', paid: 'Paid', cancelled: 'Cancelled' })[st]"></option>
-            </select>
+            <div :if="v.status !== 'cancelled'" class="inv-steps" role="group" :aria-label="'Status of invoice ' + v.number">
+              <button :each="st in ['draft', 'sent', 'paid']" type="button" :class="'inv-step is-' + st" :aria-pressed="v.status === st ? 'true' : 'false'"
+                :onclick="setStatus(v, st)" :text="({ draft: 'Draft', sent: 'Sent', paid: 'Paid' })[st]"></button>
+            </div>
+            <span :if="v.status === 'cancelled'" class="badge cat-gray">Cancelled</span>
             <button type="button" class="btn btn-primary btn-sm" :onclick="openPDF(v)">PDF</button>
             <button type="button" class="btn btn-outline btn-sm" :onclick="getExcel(v)">Excel</button>
             <button :if="v.status === 'draft' || v.status === 'sent'" type="button" class="btn btn-outline btn-sm" :onclick="startEdit(v)">Edit</button>
             <button type="button" class="btn-link inv-small" :onclick="startCopy(v)">Copy</button>
+            <button :if="v.status === 'sent'" type="button" class="btn-link inv-small" style="color:var(--c-err)" :onclick="setStatus(v, 'cancelled')">Cancel</button>
+            <button :if="v.status === 'cancelled'" type="button" class="btn-link inv-small" :onclick="setStatus(v, 'draft')">Restore</button>
             <button :if="v.status === 'draft' && asking !== v.id" type="button" class="btn-link inv-small" style="color:var(--c-err)" :onclick="ask(v.id)">Delete</button>
             <span :if="asking === v.id" class="inv-actions inv-small">
               Delete this draft?
@@ -343,6 +353,7 @@
       this.ask = function(id) { this.asking = id }
       this.setStatus = function(v, status) {
         var self = this
+        if (v.status === status) return
         self.api.setSankirtanInvoiceStatus(v.id, status)
           .catch(function(e) { self.tell(e, 'Could not change the status') })
           .finally(function() { self.emit('reload') })

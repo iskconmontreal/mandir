@@ -64,7 +64,17 @@ test('e2e: an invoice for boxes of books, then its files, status and template', 
   await expect(form.getByRole('alert')).toContainText('Add at least one line')
   await form.getByRole('button', { name: 'Close' }).click()
 
-  await row.getByRole('combobox').selectOption('paid')
+  // Status in one tap; a sent invoice can be cancelled and restored.
+  const step = name => row.getByRole('button', { name, exact: true })
+  await expect(step('Draft')).toHaveAttribute('aria-pressed', 'true')
+  await step('Sent').click()
+  await expect(step('Sent')).toHaveAttribute('aria-pressed', 'true')
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/status.png` })
+  await step('Cancel').click()
+  await expect(row).toContainText('Cancelled')
+  await step('Restore').click()
+  await expect(step('Draft')).toHaveAttribute('aria-pressed', 'true')
+  await step('Paid').click()
   await expect(row).toContainText('Paid on', { timeout: 15_000 })
   await expect(row.getByRole('button', { name: 'Edit' })).toHaveCount(0)
 
@@ -81,6 +91,8 @@ test('e2e: an invoice for boxes of books, then its files, status and template', 
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   if (process.env.SHOT) {
+    await page.waitForTimeout(6000)   // toasts gone
+    await page.screenshot({ path: `${process.env.SHOT}/phone-list.png` })
     await page.getByRole('button', { name: 'Copy' }).first().click()
     await page.screenshot({ path: `${process.env.SHOT}/phone.png` })
   }
