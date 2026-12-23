@@ -28,6 +28,7 @@
       .inv-line-main.is-labels { font-size: var(--f-xs); color: var(--c-text-dim); padding-bottom: var(--s-xs); }
       .inv-line input { width: 100%; min-width: 0; }
       .inv-num { text-align: right; }
+      .inv-books-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-md); flex-wrap: wrap; margin-bottom: var(--s-sm); }
       .inv-hint { display: flex; align-items: center; gap: var(--s-xs) var(--s-md); flex-wrap: wrap; margin-top: var(--s-xs); font-size: var(--f-sm); color: var(--c-text-dim); }
       .inv-hint .btn-link { color: var(--c-accent); }
       .inv-hint input { width: 4rem; padding: var(--s-xs) var(--s-sm); }
@@ -128,7 +129,11 @@
               </div>
 
               <div>
-                <div class="inv-line-main is-labels"><span>Description</span><span class="inv-num">Qty</span><span class="inv-num">Price</span><span class="inv-num">Amount</span><span></span></div>
+                <div class="inv-books-head">
+                  <b>Books</b>
+                  <span class="dim inv-small" :text="lines.length ? lines.length + (lines.length === 1 ? ' line' : ' lines') + ' · ' + copies() + (copies() === 1 ? ' copy' : ' copies') : 'Add as many as you need, one after the other'"></span>
+                </div>
+                <div class="inv-line-main is-labels" :hidden="!lines.length"><span>Description</span><span class="inv-num">Qty</span><span class="inv-num">Price</span><span class="inv-num">Amount</span><span></span></div>
                 <div :each="l in lines" class="inv-line">
                   <div class="inv-line-main">
                     <input type="text" maxlength="300" aria-label="Description" :value="l.description" :oninput="e => l.description = e.target.value">
@@ -149,14 +154,14 @@
               </div>
 
               <div class="inv-find">
-                <input type="search" aria-label="Add a book" placeholder="Add a book: title or language" autocomplete="off" :value="search" :oninput="e => search = e.target.value"
+                <input type="search" aria-label="Add a book" :placeholder="lines.length ? 'Add another book…' : 'Add a book: type a title or a language'" autocomplete="off" :value="search" :oninput="e => search = e.target.value"
                   :onkeydown="e => { if (e.key === 'Enter') { e.preventDefault(); addFirst() } }">
                 <div class="inv-found" :hidden="!found().length">
                   <button :each="b in found()" type="button" :onclick="addBook(b.id)">
                     <span :text="bookText(b)"></span><span class="dim" :text="b.stock + ' in stock'"></span>
                   </button>
                 </div>
-                <button type="button" class="btn-link inv-small" style="margin-top:var(--s-sm)" :onclick="addLine()">+ Add a line that is not a book</button>
+                <button type="button" class="btn btn-outline btn-sm" style="margin-top:var(--s-sm)" :onclick="addLine()">+ Something else (delivery, booth…)</button>
               </div>
 
               <div class="form-row">
@@ -222,6 +227,10 @@
       }
       this.whole = function(s) { s = String(s).trim(); return /^\d+$/.test(s) ? Number(s) : 0 }
       this.amount = function(l) { return (this.whole(l.qty) * this.cents(l.price)) || 0 }
+      this.copies = function() {
+        var self = this
+        return self.lines.reduce(function(n, l) { return n + (l.book_id ? self.whole(l.qty) : 0) }, 0)
+      }
       this.total = function() {
         var self = this
         return self.lines.reduce(function(t, l) { return t + self.amount(l) }, 0) + (self.cents(self.gst) || 0) + (self.cents(self.qst) || 0)
@@ -300,6 +309,11 @@
         self.lines = self.lines.concat([{ key: key, book_id: id, description: self.bookText(b), qty: '1', price: start,
           box: it ? it.books_per_box || it.bbt_case_qty || 0 : 0, boxes: '', prices: prices }])
         self.search = ''
+        // Ready for the next book.
+        setTimeout(function() {
+          var box = document.querySelector('.inv-find input')
+          if (box) { box.focus(); box.scrollIntoView({ block: 'nearest' }) }
+        })
         if (!order) return
         if (!costs.has(order.id)) costs.set(order.id, self.api.getSankirtanOrderCosts(order.id))
         costs.get(order.id).then(function(r) {

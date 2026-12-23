@@ -36,7 +36,7 @@ test('e2e: an invoice for boxes of books, then its files, status and template', 
   await form.getByLabel('Boxes').fill('3')
   await expect(form.getByLabel('Quantity')).toHaveValue('72')
   await expect(form.getByLabel('Description')).toHaveValue(`${title} (Bengali, hard cover) — 3 boxes of 24`)
-  await form.getByRole('button', { name: '+ Add a line that is not a book' }).click()
+  await form.getByRole('button', { name: /Something else/ }).click()
   await form.getByLabel('Description').nth(1).fill('Delivery')
   await form.getByLabel('Price').nth(1).fill('10,50')
   await expect(form.locator('.inv-sum')).toContainText('$587.22')
@@ -118,4 +118,33 @@ test('e2e: every Sankirtan tab is visible, counters included', async ({ page }) 
     if (width === 1280) expect((await bar.boundingBox()).height).toBeLessThan(60)   // one row
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/tabs-${width}.png`, clip: { x: 0, y: 0, width, height: 480 } })
   }
+})
+
+test('e2e: many books on one invoice, typed one after the other', async ({ page }) => {
+  page.setDefaultTimeout(10_000)
+  const token = await loginAsReal(page, 'admin')
+  const stamp = Date.now(), client = `E2E Many ${stamp}`
+  for (const n of ['Alpha', 'Beta', 'Gamma', 'Delta'])
+    await call(token, 'POST', '/api/sankirtan/books', { title: `${n} ${stamp}`, category: 'S1', language: 'English', retail_price_cents: 500, cost_cents: 100, stock: 9 })
+  await page.goto('/app/sankirtan/?tab=invoices')
+  await page.getByRole('button', { name: 'New invoice' }).click()
+  const form = page.getByTestId('invoice-modal')
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/empty.png` })
+  await form.getByLabel('Bill to').fill(client)
+  const find = form.getByLabel('Add a book')
+  await find.click()
+  for (const n of ['Alpha', 'Beta', 'Gamma', 'Delta']) {
+    await expect(find).toBeFocused()
+    await page.keyboard.type(`${n} ${stamp}`)
+    await expect(form.locator('.inv-found button')).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await expect(find).toHaveValue('')
+  }
+  await expect(form.locator('.inv-line')).toHaveCount(4)
+  await expect(form).toContainText('4 lines · 4 copies')
+  await form.getByLabel('Quantity').nth(2).fill('10')
+  await expect(form).toContainText('4 lines · 13 copies')
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/many.png` })
+  await form.getByRole('button', { name: 'Save invoice' }).click()
+  await expect(page.locator('.inv-row', { hasText: client })).toContainText('$13.00', { timeout: 15_000 })
 })
