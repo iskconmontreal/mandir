@@ -91,6 +91,26 @@ test('e2e: an invoice for boxes of books, then its files, status and template', 
   await tpl.getByRole('button', { name: 'Back to the original' }).click()
   await expect(tpl).toContainText('the original', { timeout: 15_000 })
 
+  // The same by drag and drop, anywhere on the card.
+  const drag = (name, bytes) => page.evaluateHandle(([name, bytes]) => {
+    const dt = new DataTransfer()
+    dt.items.add(new File([new Uint8Array(bytes)], name))
+    return dt
+  }, [name, bytes])
+  const zone = tpl.locator('.inv-drop')
+  await tpl.dispatchEvent('drop', { dataTransfer: await drag('photo.png', [1]) })
+  await expect(page.getByText('This is not an Excel file').first()).toBeVisible()
+  const good = await drag('Dropped.xltx', [...readFileSync('../goloka/internal/invoice/assets/template.xltx')])
+  await zone.dispatchEvent('dragover', { dataTransfer: good })
+  await expect(zone).toContainText('Let go to use this template')
+  if (process.env.SHOT) { await zone.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.SHOT}/drop-over.png` }) }
+  await zone.dispatchEvent('drop', { dataTransfer: good })
+  await expect(tpl).toContainText('Dropped.xltx', { timeout: 15_000 })
+  await expect(zone).toContainText('Drop a new Excel template here')
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/drop.png` })
+  await tpl.getByRole('button', { name: 'Back to the original' }).click()
+  await expect(tpl).toContainText('the original', { timeout: 15_000 })
+
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   if (process.env.SHOT) {

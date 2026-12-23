@@ -22,6 +22,11 @@
       .inv-step.is-sent[aria-pressed="true"] { background: var(--c-cat-blue-bg); color: var(--c-cat-blue); }
       .inv-step.is-paid[aria-pressed="true"] { background: var(--c-cat-green-bg); color: color-mix(in srgb, var(--c-ok) 75%, var(--c-text)); }
       .inv-template { display: flex; align-items: center; gap: var(--s-md); flex-wrap: wrap; margin-top: var(--s-xl); padding: var(--s-md); }
+      .inv-drop { flex-basis: 100%; padding: var(--s-lg); border: 2px dashed var(--c-border); border-radius: var(--r-md); background: transparent; color: var(--c-text-dim); font: inherit; font-size: var(--f-sm); text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+      .inv-drop strong { display: block; color: var(--c-text); font-size: var(--f-md); margin-bottom: var(--s-xs); }
+      .inv-drop:hover, .inv-drop.is-over { border-color: var(--c-accent); }
+      .inv-drop.is-over { background: var(--c-accent-hover); }
+      .inv-drop:focus-visible { outline: none; box-shadow: var(--focus-ring); }
       .inv-modal { max-width: 48rem; }
       .inv-line { border-top: 1px solid var(--c-border); padding: var(--s-sm) 0; }
       .inv-line-main { display: grid; grid-template-columns: minmax(0, 1fr) 5rem 6.5rem 6rem var(--h-tap); gap: var(--s-sm); align-items: center; }
@@ -90,7 +95,9 @@
           </div>
         </div>
 
-        <div class="card inv-template">
+        <div class="card inv-template" :ondragover.prevent="e => templateOver = true"
+          :ondragleave="e => { if (!e.currentTarget.contains(e.relatedTarget)) templateOver = false }"
+          :ondrop.prevent="e => { templateOver = false; replaceTemplate(e.dataTransfer.files[0]) }">
           <div class="inv-who">
             <b>Excel template</b>
             <span class="dim inv-small" :text="sheetInfo.filename ? sheetInfo.filename + (sheetInfo.custom ? ' · since ' + fmtDay(sheetInfo.uploaded_at) : ' · the original') : 'Loading…'"></span>
@@ -98,10 +105,14 @@
           </div>
           <div class="inv-actions">
             <button type="button" class="btn btn-outline btn-sm" :onclick="getTemplate()">Download</button>
-            <button type="button" class="btn btn-outline btn-sm" :class="{'btn-loading': templateBusy}" :onclick="e => e.target.parentElement.querySelector('input').click()">Replace…</button>
-            <input type="file" accept=".xltx,.xlsx" hidden aria-label="New Excel template" :onchange="e => replaceTemplate(e.target)">
             <button :if="sheetInfo.custom" type="button" class="btn-link inv-small" :onclick="resetTemplate()">Back to the original</button>
           </div>
+          <input type="file" accept=".xltx,.xlsx" hidden aria-label="New Excel template" :onchange="e => { var f = e.target.files[0]; e.target.value = ''; replaceTemplate(f) }">
+          <button type="button" class="inv-drop" :class="{'is-over': templateOver}" :aria-busy="templateBusy ? 'true' : 'false'"
+            :onclick="e => e.currentTarget.parentElement.querySelector('input').click()">
+            <strong :text="templateBusy ? 'Checking the new template…' : templateOver ? 'Let go to use this template' : 'Drop a new Excel template here'"></strong>
+            <span>or click to choose the file (.xltx or .xlsx)</span>
+          </button>
         </div>
 
         <div :if="formOpen" class="modal-overlay" data-testid="invoice-modal" :onkeydown.esc.document="closeForm()">
@@ -227,6 +238,7 @@
       this.asking = 0
       this.sheetInfo = {}    // the Excel template in use ("template" belongs to define-element)
       this.templateBusy = false
+      this.templateOver = false
       var nextKey = 1, costs = new Map()   // order id → promise of its cost report
 
       this.onpropchange = function(k, v) {
@@ -472,10 +484,10 @@
         self.api.getSankirtanInvoiceTemplate().then(function(t) { self.sheetInfo = t }).catch(function() {})
       }
       this.getTemplate = function() { var self = this; self.api.downloadSankirtanInvoiceTemplate().catch(function(e) { self.tell(e, 'Could not download the template') }) }
-      this.replaceTemplate = function(input) {
-        var self = this, file = input.files[0]
-        input.value = ''
+      this.replaceTemplate = function(file) {
+        var self = this
         if (!file || self.templateBusy) return
+        if (!/\.(xltx|xlsx)$/i.test(file.name)) { self.tell({}, 'This is not an Excel file. Use a .xltx or .xlsx file.'); return }
         self.templateBusy = true
         self.api.uploadSankirtanInvoiceTemplate(file)
           .then(function(t) { self.sheetInfo = t; self.toast && self.toast('New invoices now use ' + t.filename, 'success') })
