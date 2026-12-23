@@ -34,9 +34,11 @@
       .inv-hint input { width: 4rem; padding: var(--s-xs) var(--s-sm); }
       .inv-remove { background: none; border: 0; min-height: var(--h-tap); color: var(--c-text-dim); cursor: pointer; font-size: var(--f-lg); }
       .inv-find { position: relative; }
-      .inv-found { border: 1px solid var(--c-border); border-radius: var(--r-md); margin-top: var(--s-xs); overflow: hidden; }
-      .inv-found button { display: flex; justify-content: space-between; gap: var(--s-md); width: 100%; min-height: var(--h-tap); padding: var(--s-sm) var(--s-md); background: none; border: 0; text-align: left; cursor: pointer; color: var(--c-text); font: inherit; }
-      .inv-found button:hover, .inv-found button:focus-visible { background: var(--c-accent-hover); }
+      .inv-item { display: flex; justify-content: space-between; gap: var(--s-md); }
+      .inv-item span:last-child { flex-shrink: 0; }
+      .inv-markup { display: flex; align-items: center; gap: var(--s-sm); flex-wrap: wrap; margin-bottom: var(--s-xs); }
+      .inv-markup input { width: 4.5rem; }
+      .inv-why.is-unsure { color: var(--c-text); font-weight: var(--f-wt-b); }
       .inv-sum { display: flex; justify-content: flex-end; align-items: baseline; gap: var(--s-md); font-size: var(--f-lg); }
       @media (max-width: 48rem) {
         .inv-step { min-height: var(--h-tap); }
@@ -133,12 +135,18 @@
                   <b>Books</b>
                   <span class="dim inv-small" :text="lines.length ? lines.length + (lines.length === 1 ? ' line' : ' lines') + ' · ' + copies() + (copies() === 1 ? ' copy' : ' copies') : 'Add as many as you need, one after the other'"></span>
                 </div>
+                <div class="inv-markup">
+                  <label for="inv-markup">Added for storage</label>
+                  <input id="inv-markup" type="text" inputmode="decimal" class="inv-num" :value="markup" :oninput="e => typeMarkup(e.target.value)">
+                  <span>%</span>
+                </div>
+                <p class="dim inv-small" style="margin:0 0 var(--s-md)">Price = what the book cost the temple + this. The client sees only the final price. A price you type yourself stays as it is.</p>
                 <div class="inv-line-main is-labels" :hidden="!lines.length"><span>Description</span><span class="inv-num">Qty</span><span class="inv-num">Price</span><span class="inv-num">Amount</span><span></span></div>
                 <div :each="l in lines" class="inv-line">
                   <div class="inv-line-main">
                     <input type="text" maxlength="300" aria-label="Description" :value="l.description" :oninput="e => l.description = e.target.value">
                     <input type="text" inputmode="numeric" class="inv-num" aria-label="Quantity" :value="l.qty" :oninput="e => typeQty(l, e.target.value)">
-                    <input type="text" inputmode="decimal" class="inv-num" aria-label="Price" :value="l.price" :oninput="e => l.price = e.target.value">
+                    <input type="text" inputmode="decimal" class="inv-num" aria-label="Price" :value="l.price" :oninput="e => typePrice(l, e.target.value)">
                     <span class="inv-num" :text="'$' + fmtAmt(amount(l))"></span>
                     <button type="button" class="inv-remove" aria-label="Remove line" :onclick="dropLine(l.key)">×</button>
                   </div>
@@ -147,19 +155,28 @@
                       <input type="text" inputmode="numeric" aria-label="Boxes" placeholder="Boxes" :value="l.boxes" :oninput="e => typeBoxes(l, e.target.value)">
                       <span :text="'boxes of ' + l.box"></span>
                     </span>
-                    <button :each="p in l.prices" type="button" class="btn-link inv-small" :onclick="l.price = (p.cents / 100).toFixed(2)"
-                      :text="p.label + ' $' + fmtAmt(p.cents)"></button>
+                    <span class="inv-why" :class="{'is-unsure': l.unsure}" :text="why(l)"></span>
+                    <button type="button" class="btn-link inv-small" :hidden="l.auto || !l.cost" :onclick="useCost(l)"
+                      :text="'Use cost + ' + (markup || 0) + '%: $' + fmtAmt(marked(l.cost))"></button>
+                    <button type="button" class="btn-link inv-small" :hidden="!l.retail || cents(l.price) === l.retail" :onclick="typePrice(l, (l.retail / 100).toFixed(2))"
+                      :text="'Use retail: $' + fmtAmt(l.retail)"></button>
                   </div>
                 </div>
               </div>
 
               <div class="inv-find">
-                <input type="search" aria-label="Add a book" :placeholder="lines.length ? 'Add another book…' : 'Add a book: type a title or a language'" autocomplete="off" :value="search" :oninput="e => search = e.target.value"
-                  :onkeydown="e => { if (e.key === 'Enter') { e.preventDefault(); addFirst() } }">
-                <div class="inv-found" :hidden="!found().length">
-                  <button :each="b in found()" type="button" :onclick="addBook(b.id)">
-                    <span :text="bookText(b)"></span><span class="dim" :text="b.stock + ' in stock'"></span>
-                  </button>
+                <div class="autocomplete">
+                  <input type="text" role="combobox" aria-label="Add a book" autocomplete="off" :aria-expanded="picking ? 'true' : 'false'"
+                    :placeholder="lines.length ? 'Add another book: type a title or a language…' : 'Add a book: type a title or a language…'"
+                    :value="search" :onfocus="e => filterPicker(e.target.value)" :onclick="e => filterPicker(e.target.value)"
+                    :oninput="e => filterPicker(e.target.value)" :onkeydown="e => pickKey(e)" :onblur="closePicker()">
+                  <div class="autocomplete-list" :hidden="!picking">
+                    <div class="autocomplete-item inv-item" :each="b in (picking ? pickHits : [])" :class="{active: b.id === pickActiveId}"
+                      :onmousedown="e => { e.preventDefault(); queueMicrotask(() => addBook(b.id)) }">
+                      <span :text="bookText(b)"></span><span class="dim" :text="b.stock + ' in stock'"></span>
+                    </div>
+                    <div class="autocomplete-group-label" :hidden="pickHits.length > 0">No book matches</div>
+                  </div>
                 </div>
                 <button type="button" class="btn btn-outline btn-sm" style="margin-top:var(--s-sm)" :onclick="addLine()">+ Something else (delivery, booth…)</button>
               </div>
@@ -190,11 +207,15 @@
       this.contact = ''
       this.day = ''
       this.number = ''
-      this.lines = []       // { key, book_id, description, qty, price, box, boxes, prices }
+      this.lines = []       // { key, book_id, description, qty, price, box, boxes, cost, from, unsure, looking, auto, retail }
+      this.markup = '20'    // % added to the cost; not saved, only the final price is
       this.gst = ''
       this.qst = ''
       this.note = ''
       this.search = ''
+      this.picking = false
+      this.pickHits = []
+      this.pickActiveId = 0
       this.err = ''
       this.saving = false
       this.asking = 0
@@ -248,10 +269,14 @@
         self.gst = v && v.gst_cents ? (v.gst_cents / 100).toFixed(2) : ''
         self.qst = v && v.qst_cents ? (v.qst_cents / 100).toFixed(2) : ''
         self.note = v ? v.note : ''
+        costs.clear()
+        self.markup = '20'
         self.lines = (v ? v.items : []).map(function(it) {
-          return { key: nextKey++, book_id: it.book_id || 0, description: it.description, qty: String(it.qty), price: (it.unit_cents / 100).toFixed(2), box: 0, boxes: '', prices: [] }
+          return self.newLine({ book_id: it.book_id || 0, description: it.description, qty: String(it.qty), price: (it.unit_cents / 100).toFixed(2) })
         })
+        self.lines.forEach(function(l) { if (l.book_id) self.lookUp(l.key) })
         self.search = ''
+        self.picking = false
         self.err = ''
         self.formOpen = true
       }
@@ -274,55 +299,104 @@
       }
 
       // ── lines ──
+      this.newLine = function(o) {
+        return { key: nextKey++, book_id: o.book_id || 0, description: o.description || '', qty: o.qty || '1', price: o.price || '',
+          box: o.box || 0, boxes: '', cost: 0, from: '', unsure: false, looking: false, auto: !!o.auto, retail: 0 }
+      }
       this.bookText = function(b) {
         var cover = b.is_stack ? '' : ({ S: 'soft cover', H: 'hard cover' })[(b.category || '')[0]]
         var more = [b.language, cover].filter(Boolean).join(', ')
         return b.title + (more ? ' (' + more + ')' : '')
       }
-      this.found = function() {
-        var self = this, words = self.search.toLowerCase().split(/\s+/).filter(Boolean)
-        if (!words.length) return []
-        return (self.books || []).filter(function(b) {
-          var text = self.bookText(b).toLowerCase()
-          return b.active !== false && words.every(function(w) { return text.includes(w) })
-        }).slice(0, 6)
+      // Same picker as a session's books: every typed word must match.
+      this.filterPicker = function(text) {
+        var self = this, words = (text || '').toLowerCase().split(/\s+/).filter(Boolean)
+        var hits = (self.books || []).filter(function(b) {
+          var label = self.bookText(b).toLowerCase()
+          return b.active !== false && words.every(function(w) { return label.includes(w) })
+        }).sort(function(a, b) { return self.bookText(a).localeCompare(self.bookText(b)) })
+        self.search = text || ''
+        self.pickHits = hits
+        self.pickActiveId = hits.length ? hits[0].id : 0
+        self.picking = true
       }
-      this.addFirst = function() { var b = this.found()[0]; if (b) this.addBook(b.id) }
-      this.addLine = function() {
-        this.lines = this.lines.concat([{ key: nextKey++, book_id: 0, description: '', qty: '1', price: '', box: 0, boxes: '', prices: [] }])
+      this.closePicker = function() { this.picking = false }
+      this.pickKey = function(e) {
+        if (!this.picking) return
+        var hits = this.pickHits, n = hits.length, id = this.pickActiveId
+        var at = hits.findIndex(function(b) { return b.id === id })
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault()
+          if (n) this.pickActiveId = hits[(at + (e.key === 'ArrowDown' ? 1 : n - 1)) % n].id
+          setTimeout(function() { var on = document.querySelector('.inv-find .active'); if (on) on.scrollIntoView({ block: 'nearest' }) })
+        } else if (e.key === 'Enter') { e.preventDefault(); if (at >= 0) this.addBook(id) }
+        else if (e.key === 'Escape') { e.stopPropagation(); this.closePicker() }
       }
-      // Newest order holding the book: it knows the books per box and the real cost.
-      this.orderOf = function(id) {
+      this.addLine = function() { this.lines = this.lines.concat([this.newLine({})]) }
+
+      // ── prices: what the book cost, plus the storage percentage ──
+      this.marked = function(cost) { return Math.round(cost * (10000 + this.cents(this.markup)) / 10000) }
+      this.reprice = function(l) { if (l.auto && l.cost && !isNaN(this.marked(l.cost))) l.price = (this.marked(l.cost) / 100).toFixed(2) }
+      this.typeMarkup = function(v) {
+        var self = this
+        self.markup = v
+        self.lines.forEach(function(l) { self.reprice(l) })
+      }
+      this.typePrice = function(l, v) { l.auto = false; l.price = v }
+      this.useCost = function(l) { l.auto = true; this.reprice(l) }
+      this.why = function(l) {
+        if (l.looking) return 'Looking up the cost…'
+        if (!l.cost) return 'No cost known for this book: type the price'
+        return 'Cost $' + this.fmtAmt(l.cost) + (l.auto ? ' + ' + (this.markup || 0) + '% = $' + l.price : '') + ' · ' + l.from
+      }
+      // Orders holding the book, newest first: they know the books per box and the real cost.
+      this.ordersOf = function(id) {
         return (this.orders || []).filter(function(o) {
           return o.status !== 'cancelled' && (o.items || []).some(function(it) { return it.book_id === id })
-        }).sort(function(a, b) { return b.id - a.id })[0]
+        }).sort(function(a, b) { return b.id - a.id })
+      }
+      this.orderCost = function(order, id) {
+        if (!costs.has(order.id)) costs.set(order.id, this.api.getSankirtanOrderCosts(order.id))
+        return costs.get(order.id).then(function(r) {
+          var c = (r.lines || []).find(function(x) { return x.book_id === id })
+          if (!c || !c.cost_with_fees_cents) return null
+          var t = r.transport_cad_cents > 0, f = r.other_fees_cad_cents > 0
+          return { cents: c.cost_with_fees_cents, transport: t, unsure: !t || !f, from: (t && f ? 'with transport and customs' : t ? 'with transport, customs not recorded yet'
+            : f ? 'with customs, transport not recorded yet' : 'without transport and customs, not recorded yet') + ' (order ' + order.id + ')' }
+        }).catch(function() { costs.delete(order.id); return null })
+      }
+      // The newest order whose transport is known, else any order, else the catalog.
+      this.lookUp = function(key) {
+        var self = this, line = self.lines.find(function(l) { return l.key === key }), id = line.book_id
+        var b = (self.books || []).find(function(x) { return x.id === id })
+        line.retail = b ? b.retail_price_cents || 0 : 0
+        line.looking = true
+        Promise.all(self.ordersOf(id).map(function(o) { return self.orderCost(o, id) })).then(function(found) {
+          var l = self.lines.find(function(x) { return x.key === key })
+          if (!l) return
+          found = found.filter(Boolean)
+          var c = found.find(function(x) { return x.transport }) || found[0]
+            || { cents: b ? b.cost_cents || 0 : 0, unsure: true, from: 'catalog cost, transport and customs may be missing' }
+          l.cost = c.cents
+          l.from = c.from
+          l.unsure = c.unsure
+          l.looking = false
+          // A saved price that is still cost + % keeps following the percentage.
+          if (l.cost && self.cents(l.price) === self.marked(l.cost)) l.auto = true
+          self.reprice(l)
+        })
       }
       this.addBook = function(id) {
         var self = this, b = (self.books || []).find(function(x) { return x.id === id })
         if (!b) return
-        var order = self.orderOf(id), it = order && order.items.find(function(x) { return x.book_id === id })
-        var prices = []
-        if (b.cost_cents) prices.push({ label: 'Cost', cents: b.cost_cents })
-        if (b.retail_price_cents) prices.push({ label: 'Retail', cents: b.retail_price_cents })
-        var key = nextKey++
-        var start = b.cost_cents ? (b.cost_cents / 100).toFixed(2) : ''
-        self.lines = self.lines.concat([{ key: key, book_id: id, description: self.bookText(b), qty: '1', price: start,
-          box: it ? it.books_per_box || it.bbt_case_qty || 0 : 0, boxes: '', prices: prices }])
+        var order = self.ordersOf(id)[0], it = order && order.items.find(function(x) { return x.book_id === id })
+        var line = self.newLine({ book_id: id, description: self.bookText(b), auto: true, box: it ? it.books_per_box || it.bbt_case_qty || 0 : 0 })
+        self.lines = self.lines.concat([line])
+        self.lookUp(line.key)
         self.search = ''
-        // Ready for the next book.
-        setTimeout(function() {
-          var box = document.querySelector('.inv-find input')
-          if (box) { box.focus(); box.scrollIntoView({ block: 'nearest' }) }
-        })
-        if (!order) return
-        if (!costs.has(order.id)) costs.set(order.id, self.api.getSankirtanOrderCosts(order.id))
-        costs.get(order.id).then(function(r) {
-          var c = (r.lines || []).find(function(x) { return x.book_id === id })
-          var line = self.lines.find(function(l) { return l.key === key })
-          if (!line || !c || c.cost_with_fees_cents == null) return
-          line.prices = [{ label: 'Cost in order ' + order.id + ', transport included', cents: c.cost_with_fees_cents }].concat(prices)
-          if (line.price === start) line.price = (c.cost_with_fees_cents / 100).toFixed(2)
-        }).catch(function() { costs.delete(order.id) })   // the catalog cost stays
+        self.picking = false
+        // The cursor stays in the search, ready for the next book.
+        setTimeout(function() { var box = document.querySelector('.inv-find input'); if (box) box.scrollIntoView({ block: 'nearest' }) })
       }
       this.dropLine = function(key) { this.lines = this.lines.filter(function(l) { return l.key !== key }) }
       var boxNote = / — \d+ box(es)? of \d+$/
@@ -344,7 +418,9 @@
         if (self.saving) return
         if (!self.client.trim()) { self.err = 'Say who the invoice is for'; return }
         if (!self.lines.length) { self.err = 'Add at least one line'; return }
+        if (isNaN(self.cents(self.markup))) { self.err = 'Check the percentage added for storage'; return }
         for (var l of self.lines) {
+          if (l.looking) { self.err = 'Still looking up a cost, try again in a moment'; return }
           if (!l.description.trim()) { self.err = 'A line has no description'; return }
           if (!self.whole(l.qty)) { self.err = 'Check the quantity of “' + l.description + '”'; return }
           if (String(l.price).trim() === '' || isNaN(self.cents(l.price))) { self.err = 'Check the price of “' + l.description + '”'; return }
