@@ -28,5 +28,7 @@ exclude:
   - .mcp_data
   - .well-known
   - "*.xlsx"
+  - "*.xltx"
+  - invoice
   - "*.zip"
   - "sankirtan-sessions-backup-*.json"

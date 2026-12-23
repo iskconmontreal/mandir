@@ -14,6 +14,7 @@
         <option value="newsletter" :selected="active === 'newsletter'">Newsletter</option>
         <option :if="full && canmanage" value="donations" :selected="active === 'donations'" :text="donationcount ? 'Donations (' + donationcount + ')' : 'Donations'"></option>
         <option :if="full && canmanage" value="preorders" :selected="active === 'preorders'" :text="preordercount ? 'Pre-orders (' + preordercount + ')' : 'Pre-orders'"></option>
+        <option :if="full && canmanage" value="invoices" :selected="active === 'invoices'">Invoices</option>
         <option :if="full && canmanage" value="order" :selected="active === 'order'" :text="ordercount ? 'Order (' + ordercount + ')' : 'Order'"></option>
       </select>
       <div class="pill-tabs m-hide" style="margin-bottom:var(--s-xl)" role="tablist">
@@ -47,6 +48,9 @@
         <button :if="full && canmanage" type="button" class="pill-tab" role="tab"
           :class="{'pill-tab-active': active === 'preorders'}"
           :onclick="emit('tabchange', 'preorders')">Pre-orders<span :if="preordercount" class="pill-count" :text="preordercount"></span></button>
+        <button :if="full && canmanage" type="button" class="pill-tab" role="tab"
+          :class="{'pill-tab-active': active === 'invoices'}"
+          :onclick="emit('tabchange', 'invoices')">Invoices</button>
         <button :if="full && canmanage" type="button" class="pill-tab" role="tab"
           :class="{'pill-tab-active': active === 'order'}"
           :onclick="emit('tabchange', 'order')">Order<span :if="ordercount" class="pill-count" :text="ordercount"></span></button>

@@ -1,0 +1,384 @@
+<!-- Invoices to temples and devotees for books. Written here; goloka fills the
+     treasurer's Excel template and makes the PDF. A document only: no stock
+     moves and no income is recorded. -->
+<define-element>
+  <sankirtan-invoices-tab active:boolean="false" invoices:array books:array orders:array loading:boolean="false" error:string="">
+    <style>
+      :host { display: contents; }
+      .inv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-md); flex-wrap: wrap; margin-bottom: var(--s-lg); }
+      .inv-head h2 { margin: 0; font-size: var(--f-xl); }
+      .inv-head p { margin: var(--s-xs) 0 0; max-width: 42rem; }
+      .inv-small { font-size: var(--f-sm); }
+      .inv-row { display: flex; align-items: center; gap: var(--s-md); flex-wrap: wrap; padding: var(--s-md); margin-top: var(--s-sm); }
+      .inv-row.is-off { opacity: 0.6; }
+      .inv-who { flex: 1; min-width: 12rem; display: flex; flex-direction: column; }
+      .inv-who b, .inv-total { font-weight: var(--f-wt-b); }
+      .inv-actions { display: flex; align-items: center; gap: var(--s-sm); flex-wrap: wrap; }
+      .inv-actions select { width: auto; }
+      .inv-template { display: flex; align-items: center; gap: var(--s-md); flex-wrap: wrap; margin-top: var(--s-xl); padding: var(--s-md); }
+      .inv-modal { max-width: 48rem; }
+      .inv-line { border-top: 1px solid var(--c-border); padding: var(--s-sm) 0; }
+      .inv-line-main { display: grid; grid-template-columns: minmax(0, 1fr) 5rem 6.5rem 6rem var(--h-tap); gap: var(--s-sm); align-items: center; }
+      .inv-line-main.is-labels { font-size: var(--f-xs); color: var(--c-text-dim); padding-bottom: var(--s-xs); }
+      .inv-line input { width: 100%; min-width: 0; }
+      .inv-num { text-align: right; }
+      .inv-hint { display: flex; align-items: center; gap: var(--s-xs) var(--s-md); flex-wrap: wrap; margin-top: var(--s-xs); font-size: var(--f-sm); color: var(--c-text-dim); }
+      .inv-hint .btn-link { color: var(--c-accent); }
+      .inv-hint input { width: 4rem; padding: var(--s-xs) var(--s-sm); }
+      .inv-remove { background: none; border: 0; min-height: var(--h-tap); color: var(--c-text-dim); cursor: pointer; font-size: var(--f-lg); }
+      .inv-find { position: relative; }
+      .inv-found { border: 1px solid var(--c-border); border-radius: var(--r-md); margin-top: var(--s-xs); overflow: hidden; }
+      .inv-found button { display: flex; justify-content: space-between; gap: var(--s-md); width: 100%; min-height: var(--h-tap); padding: var(--s-sm) var(--s-md); background: none; border: 0; text-align: left; cursor: pointer; color: var(--c-text); font: inherit; }
+      .inv-found button:hover, .inv-found button:focus-visible { background: var(--c-accent-hover); }
+      .inv-sum { display: flex; justify-content: flex-end; align-items: baseline; gap: var(--s-md); font-size: var(--f-lg); }
+      @media (max-width: 48rem) {
+        .inv-line-main.is-labels { display: none; }
+        .inv-line-main { grid-template-columns: 1fr 1fr 1fr var(--h-tap); }
+        .inv-line-main > :first-child { grid-column: 1 / -1; }
+      }
+    </style>
+    <template>
+      <section :if="active">
+        <header class="inv-head">
+          <div>
+            <h2>Invoices</h2>
+            <p>For a temple or a devotee who takes books in bulk, or anything around books.</p>
+            <p class="dim inv-small">An invoice is a document only: it does not change the stock and records no income.</p>
+          </div>
+          <button type="button" class="btn btn-primary" :onclick="startNew()">New invoice</button>
+        </header>
+
+        <div :if="error" class="login-error" :text="error"></div>
+        <div :if="loading && !invoices.length" class="dim" style="padding:var(--s-lg); text-align:center">Loading…</div>
+        <div :if="!loading && !error && !invoices.length" class="dim" style="padding:var(--s-lg); text-align:center">No invoices yet.</div>
+
+        <div :each="v in list()" class="card inv-row" :class="{'is-off': v.status === 'cancelled'}">
+          <div class="inv-who">
+            <b :text="v.client_name"></b>
+            <span class="dim inv-small" :text="'No. ' + v.number + ' · ' + fmtDay(v.date) + ' · ' + summary(v)"></span>
+            <span :if="v.paid_on" class="dim inv-small" :text="'Paid on ' + fmtDay(v.paid_on)"></span>
+          </div>
+          <span class="inv-total" :text="'$' + fmtAmt(v.total_cents)"></span>
+          <div class="inv-actions">
+            <select :aria-label="'Status of invoice ' + v.number" :onchange="e => setStatus(v, e.target.value)">
+              <option :each="st in ['draft', 'sent', 'paid', 'cancelled']" :value="st" :selected="v.status === st"
+                :text="({ draft: 'Draft', sent: 'Sent', paid: 'Paid', cancelled: 'Cancelled' })[st]"></option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" :onclick="openPDF(v)">PDF</button>
+            <button type="button" class="btn btn-outline btn-sm" :onclick="getExcel(v)">Excel</button>
+            <button :if="v.status === 'draft' || v.status === 'sent'" type="button" class="btn btn-outline btn-sm" :onclick="startEdit(v)">Edit</button>
+            <button type="button" class="btn-link inv-small" :onclick="startCopy(v)">Copy</button>
+            <button :if="v.status === 'draft' && asking !== v.id" type="button" class="btn-link inv-small" style="color:var(--c-err)" :onclick="ask(v.id)">Delete</button>
+            <span :if="asking === v.id" class="inv-actions inv-small">
+              Delete this draft?
+              <button type="button" class="btn btn-danger btn-sm" :onclick="remove(v)">Yes, delete</button>
+              <button type="button" class="btn-link inv-small" :onclick="ask(0)">No</button>
+            </span>
+          </div>
+        </div>
+
+        <div class="card inv-template">
+          <div class="inv-who">
+            <b>Excel template</b>
+            <span class="dim inv-small" :text="sheetInfo.filename ? sheetInfo.filename + (sheetInfo.custom ? ' · since ' + fmtDay(sheetInfo.uploaded_at) : ' · the original') : 'Loading…'"></span>
+            <span class="dim inv-small">A new template is tried first, then used for new invoices. Older ones keep their look until you edit them.</span>
+          </div>
+          <div class="inv-actions">
+            <button type="button" class="btn btn-outline btn-sm" :onclick="getTemplate()">Download</button>
+            <button type="button" class="btn btn-outline btn-sm" :class="{'btn-loading': templateBusy}" :onclick="e => e.target.parentElement.querySelector('input').click()">Replace…</button>
+            <input type="file" accept=".xltx,.xlsx" hidden aria-label="New Excel template" :onchange="e => replaceTemplate(e.target)">
+            <button :if="sheetInfo.custom" type="button" class="btn-link inv-small" :onclick="resetTemplate()">Back to the original</button>
+          </div>
+        </div>
+
+        <div :if="formOpen" class="modal-overlay" data-testid="invoice-modal" :onkeydown.esc.document="closeForm()">
+          <div class="modal inv-modal" role="dialog" aria-label="Invoice">
+            <div class="modal-header">
+              <h2 :text="editId ? 'Edit invoice' : 'New invoice'"></h2>
+              <button class="modal-close" type="button" aria-label="Close" :onclick="closeForm()" :html="icon('close')"></button>
+            </div>
+            <form class="modal-body" :onsubmit.prevent="save()">
+              <div class="field">
+                <label for="inv-client">Bill to</label>
+                <input id="inv-client" type="text" maxlength="200" list="inv-clients" autocomplete="off" placeholder="Temple or person"
+                  :value="client" :oninput="e => setClient(e.target.value)">
+                <datalist id="inv-clients"><option :each="c in clients()" :value="c"></option></datalist>
+              </div>
+              <div class="form-row">
+                <div class="field"><label for="inv-address">Address</label>
+                  <input id="inv-address" type="text" maxlength="300" :value="address" :oninput="e => address = e.target.value"></div>
+                <div class="field"><label for="inv-contact">Email / phone</label>
+                  <input id="inv-contact" type="text" maxlength="200" :value="contact" :oninput="e => contact = e.target.value"></div>
+              </div>
+              <div class="form-row">
+                <div class="field"><label for="inv-date">Date</label>
+                  <input id="inv-date" type="date" required :value="day" :onchange="e => day = e.target.value"></div>
+                <div class="field"><label for="inv-number">Invoice no.</label>
+                  <input id="inv-number" type="text" maxlength="40" :placeholder="'Automatic: ' + day" :value="number" :oninput="e => number = e.target.value"></div>
+              </div>
+
+              <div>
+                <div class="inv-line-main is-labels"><span>Description</span><span class="inv-num">Qty</span><span class="inv-num">Price</span><span class="inv-num">Amount</span><span></span></div>
+                <div :each="l in lines" class="inv-line">
+                  <div class="inv-line-main">
+                    <input type="text" maxlength="300" aria-label="Description" :value="l.description" :oninput="e => l.description = e.target.value">
+                    <input type="text" inputmode="numeric" class="inv-num" aria-label="Quantity" :value="l.qty" :oninput="e => typeQty(l, e.target.value)">
+                    <input type="text" inputmode="decimal" class="inv-num" aria-label="Price" :value="l.price" :oninput="e => l.price = e.target.value">
+                    <span class="inv-num" :text="'$' + fmtAmt(amount(l))"></span>
+                    <button type="button" class="inv-remove" aria-label="Remove line" :onclick="dropLine(l.key)">×</button>
+                  </div>
+                  <div class="inv-hint" :hidden="!l.book_id">
+                    <span :hidden="!l.box">
+                      <input type="text" inputmode="numeric" aria-label="Boxes" placeholder="Boxes" :value="l.boxes" :oninput="e => typeBoxes(l, e.target.value)">
+                      <span :text="'boxes of ' + l.box"></span>
+                    </span>
+                    <button :each="p in l.prices" type="button" class="btn-link inv-small" :onclick="l.price = (p.cents / 100).toFixed(2)"
+                      :text="p.label + ' $' + fmtAmt(p.cents)"></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="inv-find">
+                <input type="search" aria-label="Add a book" placeholder="Add a book: title or language" autocomplete="off" :value="search" :oninput="e => search = e.target.value"
+                  :onkeydown="e => { if (e.key === 'Enter') { e.preventDefault(); addFirst() } }">
+                <div class="inv-found" :hidden="!found().length">
+                  <button :each="b in found()" type="button" :onclick="addBook(b.id)">
+                    <span :text="bookText(b)"></span><span class="dim" :text="b.stock + ' in stock'"></span>
+                  </button>
+                </div>
+                <button type="button" class="btn-link inv-small" style="margin-top:var(--s-sm)" :onclick="addLine()">+ Add a line that is not a book</button>
+              </div>
+
+              <div class="form-row">
+                <div class="field"><label for="inv-gst">GST (optional)</label>
+                  <input id="inv-gst" type="text" inputmode="decimal" placeholder="0.00" :value="gst" :oninput="e => gst = e.target.value"></div>
+                <div class="field"><label for="inv-qst">QST (optional)</label>
+                  <input id="inv-qst" type="text" inputmode="decimal" placeholder="0.00" :value="qst" :oninput="e => qst = e.target.value"></div>
+              </div>
+              <div class="field"><label for="inv-note">Additional information (optional)</label>
+                <textarea id="inv-note" rows="2" maxlength="1000" :value="note" :oninput="e => note = e.target.value"></textarea></div>
+
+              <div class="inv-sum"><span class="dim">Total due</span><b :text="'$' + fmtAmt(total())"></b></div>
+              <div class="login-error" role="alert" :hidden="!err" :text="err"></div>
+              <button type="submit" class="btn btn-primary" :class="{'btn-loading': saving}">Save invoice</button>
+            </form>
+          </div>
+        </div>
+      </section>
+    </template>
+    <script>
+      // fmtAmt, icon, api, toast injected via setupProcessor
+      this.formOpen = false
+      this.editId = 0
+      this.client = ''
+      this.address = ''
+      this.contact = ''
+      this.day = ''
+      this.number = ''
+      this.lines = []       // { key, book_id, description, qty, price, box, boxes, prices }
+      this.gst = ''
+      this.qst = ''
+      this.note = ''
+      this.search = ''
+      this.err = ''
+      this.saving = false
+      this.asking = 0
+      this.sheetInfo = {}    // the Excel template in use ("template" belongs to define-element)
+      this.templateBusy = false
+      var nextKey = 1, costs = new Map()   // order id → promise of its cost report
+
+      this.onpropchange = function(k, v) {
+        if (k === 'active' && v) queueMicrotask(() => { if (this.loadTemplate && !this.sheetInfo.filename) this.loadTemplate() })
+      }
+      this.onconnected = function() { if (this.active) queueMicrotask(() => this.loadTemplate()) }
+
+      this.list = function() { return (this.invoices || []).slice() }
+      this.today = function() {
+        var d = new Date(), pad = function(n) { return String(n).padStart(2, '0') }
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+      }
+      this.fmtDay = function(day) {
+        if (!day) return ''
+        return new Date(day.slice(0, 10) + 'T12:00:00').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+      }
+      this.summary = function(v) {
+        var first = v.items[0] ? v.items[0].description : ''
+        return first + (v.items.length > 1 ? ' + ' + (v.items.length - 1) + ' more' : '')
+      }
+      // "8,27" and "$8.27" are 827; anything else that is not an amount is NaN.
+      this.cents = function(s) {
+        s = String(s == null ? '' : s).replace(/[$\s]/g, '').replace(',', '.')
+        return s === '' ? 0 : /^\d*\.?\d*$/.test(s) && s !== '.' ? Math.round(Number(s) * 100) : NaN
+      }
+      this.whole = function(s) { s = String(s).trim(); return /^\d+$/.test(s) ? Number(s) : 0 }
+      this.amount = function(l) { return (this.whole(l.qty) * this.cents(l.price)) || 0 }
+      this.total = function() {
+        var self = this
+        return self.lines.reduce(function(t, l) { return t + self.amount(l) }, 0) + (self.cents(self.gst) || 0) + (self.cents(self.qst) || 0)
+      }
+
+      // ── the form ──
+      this.fill = function(v, copy) {
+        var self = this
+        self.editId = v && !copy ? v.id : 0
+        self.client = v ? v.client_name : ''
+        self.address = v ? v.client_address : ''
+        self.contact = v ? v.client_contact : ''
+        self.day = v && !copy ? v.date : self.today()
+        self.number = v && !copy ? v.number : ''
+        self.gst = v && v.gst_cents ? (v.gst_cents / 100).toFixed(2) : ''
+        self.qst = v && v.qst_cents ? (v.qst_cents / 100).toFixed(2) : ''
+        self.note = v ? v.note : ''
+        self.lines = (v ? v.items : []).map(function(it) {
+          return { key: nextKey++, book_id: it.book_id || 0, description: it.description, qty: String(it.qty), price: (it.unit_cents / 100).toFixed(2), box: 0, boxes: '', prices: [] }
+        })
+        self.search = ''
+        self.err = ''
+        self.formOpen = true
+      }
+      this.startNew = function() { this.fill(null) }
+      this.startEdit = function(v) { this.fill(v) }
+      this.startCopy = function(v) { this.fill(v, true) }
+      this.closeForm = function() { this.saving = false; this.formOpen = false }
+
+      this.clients = function() {
+        var seen = new Set()
+        ;(this.invoices || []).forEach(function(v) { seen.add(v.client_name) })
+        return Array.from(seen)
+      }
+      // A client billed before brings back the address and contact.
+      this.setClient = function(name) {
+        this.client = name
+        var past = (this.invoices || []).find(function(v) { return v.client_name === name })
+        if (past && !this.address) this.address = past.client_address
+        if (past && !this.contact) this.contact = past.client_contact
+      }
+
+      // ── lines ──
+      this.bookText = function(b) {
+        var cover = b.is_stack ? '' : ({ S: 'soft cover', H: 'hard cover' })[(b.category || '')[0]]
+        var more = [b.language, cover].filter(Boolean).join(', ')
+        return b.title + (more ? ' (' + more + ')' : '')
+      }
+      this.found = function() {
+        var self = this, words = self.search.toLowerCase().split(/\s+/).filter(Boolean)
+        if (!words.length) return []
+        return (self.books || []).filter(function(b) {
+          var text = self.bookText(b).toLowerCase()
+          return b.active !== false && words.every(function(w) { return text.includes(w) })
+        }).slice(0, 6)
+      }
+      this.addFirst = function() { var b = this.found()[0]; if (b) this.addBook(b.id) }
+      this.addLine = function() {
+        this.lines = this.lines.concat([{ key: nextKey++, book_id: 0, description: '', qty: '1', price: '', box: 0, boxes: '', prices: [] }])
+      }
+      // Newest order holding the book: it knows the books per box and the real cost.
+      this.orderOf = function(id) {
+        return (this.orders || []).filter(function(o) {
+          return o.status !== 'cancelled' && (o.items || []).some(function(it) { return it.book_id === id })
+        }).sort(function(a, b) { return b.id - a.id })[0]
+      }
+      this.addBook = function(id) {
+        var self = this, b = (self.books || []).find(function(x) { return x.id === id })
+        if (!b) return
+        var order = self.orderOf(id), it = order && order.items.find(function(x) { return x.book_id === id })
+        var prices = []
+        if (b.cost_cents) prices.push({ label: 'Cost', cents: b.cost_cents })
+        if (b.retail_price_cents) prices.push({ label: 'Retail', cents: b.retail_price_cents })
+        var key = nextKey++
+        var start = b.cost_cents ? (b.cost_cents / 100).toFixed(2) : ''
+        self.lines = self.lines.concat([{ key: key, book_id: id, description: self.bookText(b), qty: '1', price: start,
+          box: it ? it.books_per_box || it.bbt_case_qty || 0 : 0, boxes: '', prices: prices }])
+        self.search = ''
+        if (!order) return
+        if (!costs.has(order.id)) costs.set(order.id, self.api.getSankirtanOrderCosts(order.id))
+        costs.get(order.id).then(function(r) {
+          var c = (r.lines || []).find(function(x) { return x.book_id === id })
+          var line = self.lines.find(function(l) { return l.key === key })
+          if (!line || !c || c.cost_with_fees_cents == null) return
+          line.prices = [{ label: 'Cost in order ' + order.id + ', transport included', cents: c.cost_with_fees_cents }].concat(prices)
+          if (line.price === start) line.price = (c.cost_with_fees_cents / 100).toFixed(2)
+        }).catch(function() { costs.delete(order.id) })   // the catalog cost stays
+      }
+      this.dropLine = function(key) { this.lines = this.lines.filter(function(l) { return l.key !== key }) }
+      var boxNote = / — \d+ box(es)? of \d+$/
+      this.typeBoxes = function(l, v) {
+        var n = this.whole(v)
+        l.boxes = v
+        l.description = l.description.replace(boxNote, '')
+        if (!n) return
+        l.qty = String(n * l.box)
+        l.description += ' — ' + n + (n === 1 ? ' box of ' : ' boxes of ') + l.box
+      }
+      this.typeQty = function(l, v) {
+        l.qty = v
+        if (l.boxes) { l.boxes = ''; l.description = l.description.replace(boxNote, '') }
+      }
+
+      this.save = function() {
+        var self = this
+        if (self.saving) return
+        if (!self.client.trim()) { self.err = 'Say who the invoice is for'; return }
+        if (!self.lines.length) { self.err = 'Add at least one line'; return }
+        for (var l of self.lines) {
+          if (!l.description.trim()) { self.err = 'A line has no description'; return }
+          if (!self.whole(l.qty)) { self.err = 'Check the quantity of “' + l.description + '”'; return }
+          if (String(l.price).trim() === '' || isNaN(self.cents(l.price))) { self.err = 'Check the price of “' + l.description + '”'; return }
+        }
+        if (isNaN(self.cents(self.gst)) || isNaN(self.cents(self.qst))) { self.err = 'Check the tax amounts'; return }
+        var body = { number: self.number.trim(), date: self.day, client_name: self.client.trim(), client_address: self.address.trim(),
+          client_contact: self.contact.trim(), note: self.note, gst_cents: self.cents(self.gst), qst_cents: self.cents(self.qst),
+          items: self.lines.map(function(l) {
+            return { book_id: l.book_id || null, description: l.description.trim(), qty: self.whole(l.qty), unit_cents: self.cents(l.price) }
+          }) }
+        self.saving = true
+        self.err = ''
+        self.api.saveSankirtanInvoice(self.editId, body)
+          .then(function(v) { self.toast && self.toast('Invoice ' + v.number + ' saved', 'success'); self.closeForm(); self.emit('reload') })
+          .catch(function(e) { self.err = e.message || 'Could not save the invoice'; self.saving = false })
+      }
+
+      // ── one invoice ──
+      this.tell = function(e, what) { this.toast && this.toast(e.message || what, 'error') }
+      this.ask = function(id) { this.asking = id }
+      this.setStatus = function(v, status) {
+        var self = this
+        self.api.setSankirtanInvoiceStatus(v.id, status)
+          .catch(function(e) { self.tell(e, 'Could not change the status') })
+          .finally(function() { self.emit('reload') })
+      }
+      this.remove = function(v) {
+        var self = this
+        self.api.deleteSankirtanInvoice(v.id)
+          .then(function() { self.toast && self.toast('Draft deleted', 'success'); self.ask(0); self.emit('reload') })
+          .catch(function(e) { self.tell(e, 'Could not delete the draft') })
+      }
+      this.openPDF = function(v) { var self = this; self.api.openSankirtanInvoicePDF(v.id).catch(function(e) { self.tell(e, 'The PDF could not be made') }) }
+      this.getExcel = function(v) { var self = this; self.api.downloadSankirtanInvoiceXLSX(v.id).catch(function(e) { self.tell(e, 'The Excel file could not be made') }) }
+
+      // ── the template ──
+      this.loadTemplate = function() {
+        var self = this
+        if (!self.api || !self.api.getSankirtanInvoiceTemplate) return
+        self.api.getSankirtanInvoiceTemplate().then(function(t) { self.sheetInfo = t }).catch(function() {})
+      }
+      this.getTemplate = function() { var self = this; self.api.downloadSankirtanInvoiceTemplate().catch(function(e) { self.tell(e, 'Could not download the template') }) }
+      this.replaceTemplate = function(input) {
+        var self = this, file = input.files[0]
+        input.value = ''
+        if (!file || self.templateBusy) return
+        self.templateBusy = true
+        self.api.uploadSankirtanInvoiceTemplate(file)
+          .then(function(t) { self.sheetInfo = t; self.toast && self.toast('New invoices now use ' + t.filename, 'success') })
+          .catch(function(e) { self.tell(e, 'Template not replaced') })
+          .finally(function() { self.templateBusy = false })
+      }
+      this.resetTemplate = function() {
+        var self = this
+        self.api.resetSankirtanInvoiceTemplate()
+          .then(function(t) { self.sheetInfo = t; self.toast && self.toast('Back to the original template', 'success') })
+          .catch(function(e) { self.tell(e, 'Could not change the template') })
+      }
+    </script>
+  </sankirtan-invoices-tab>
+</define-element>

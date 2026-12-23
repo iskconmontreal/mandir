@@ -1,0 +1,87 @@
+import { expect, request } from '@playwright/test'
+import { test, loginAsReal, API } from './e2e.fixtures.js'
+import { readFileSync } from 'node:fs'
+
+// Requires goloka's /api/sankirtan/invoices routes.
+
+async function call(token, method, path, body) {
+  const ctx = await request.newContext()
+  const res = await ctx.fetch(`${API}${path}`, { method, data: body, headers: { Authorization: 'Bearer ' + token } })
+  expect(res.ok(), await res.text()).toBeTruthy()
+  const out = await res.json()
+  await ctx.dispose()
+  return out
+}
+
+test('e2e: an invoice for boxes of books, then its files, status and template', async ({ page }) => {
+  page.setDefaultTimeout(10_000)
+  const token = await loginAsReal(page, 'admin')
+  const stamp = Date.now(), title = `E2E Gita ${stamp}`, client = `ISKCON Ottawa ${stamp}`
+  const book = await call(token, 'POST', '/api/sankirtan/books', { title, category: 'H4', language: 'Bengali', retail_price_cents: 2000, cost_cents: 733, stock: 0 })
+  // An order on its way: 24 books a box, US$5.20 at 1.40, 10 % of fees → $8.01
+  const order = await call(token, 'POST', '/api/sankirtan/orders', { items: [{ book_id: book.id, boxes: 10, unit_usd_cents: 520 }] })
+  await call(token, 'POST', `/api/sankirtan/orders/${order.id}/status`, { status: 'active' })
+  await call(token, 'POST', `/api/sankirtan/orders/${order.id}/receive`, { items: [{ book_id: book.id, boxes_received: 10, books_per_box: 24 }] })
+  await call(token, 'PUT', `/api/sankirtan/orders/${order.id}/costs`, { invoice_usd_cents: 124800, usd_cad_rate: 1.4, transport_cad_cents: 17472 })
+
+  await page.goto('/app/sankirtan/?tab=invoices')
+  await page.getByRole('button', { name: 'New invoice' }).click()
+  const form = page.getByTestId('invoice-modal')
+  await form.getByLabel('Bill to').fill(client)
+  await form.getByLabel('Address').fill('212 Somerset St E, Ottawa')
+  await form.getByLabel('Email / phone').fill('ottawa@example.com')
+  await form.getByLabel('Add a book').fill(`${stamp} bengali`)
+  await form.locator('.inv-found button').first().click()
+  await expect(form.getByLabel('Price')).toHaveValue('8.01')
+  await form.getByLabel('Boxes').fill('3')
+  await expect(form.getByLabel('Quantity')).toHaveValue('72')
+  await expect(form.getByLabel('Description')).toHaveValue(`${title} (Bengali, hard cover) — 3 boxes of 24`)
+  await form.getByRole('button', { name: '+ Add a line that is not a book' }).click()
+  await form.getByLabel('Description').nth(1).fill('Delivery')
+  await form.getByLabel('Price').nth(1).fill('10,50')
+  await expect(form.locator('.inv-sum')).toContainText('$587.22')
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/form.png` })
+  await form.getByRole('button', { name: 'Save invoice' }).click()
+
+  const row = page.locator('.inv-row', { hasText: client })
+  await expect(row).toContainText('$587.22', { timeout: 15_000 })
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/list.png` })
+  const [excel] = await Promise.all([page.waitForEvent('download'), row.getByRole('button', { name: 'Excel' }).click()])
+  expect(readFileSync(await excel.path()).subarray(0, 2).toString()).toBe('PK')
+  const [pdf] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/pdf')), row.getByRole('button', { name: 'PDF' }).click()])
+  expect(pdf.headers()['content-type']).toBe('application/pdf')
+
+  // Edited, then a second one for the same client starts from what is known.
+  await row.getByRole('button', { name: 'Edit' }).click()
+  await form.getByLabel('Remove line').nth(1).click()
+  await form.getByRole('button', { name: 'Save invoice' }).click()
+  await expect(row).toContainText('$576.72', { timeout: 15_000 })
+  await page.getByRole('button', { name: 'New invoice' }).click()
+  await expect(form.locator('.inv-line')).toHaveCount(0)
+  await form.getByLabel('Bill to').fill(client)
+  await expect(form.getByLabel('Address')).toHaveValue('212 Somerset St E, Ottawa')
+  await form.getByRole('button', { name: 'Save invoice' }).click()
+  await expect(form.getByRole('alert')).toContainText('Add at least one line')
+  await form.getByRole('button', { name: 'Close' }).click()
+
+  await row.getByRole('combobox').selectOption('paid')
+  await expect(row).toContainText('Paid on', { timeout: 15_000 })
+  await expect(row.getByRole('button', { name: 'Edit' })).toHaveCount(0)
+
+  // The template: a wrong file is refused, a good one replaces it.
+  const tpl = page.locator('.inv-template')
+  await expect(tpl).toContainText('the original')
+  await tpl.locator('input[type=file]').setInputFiles({ name: 'wrong.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('no') })
+  await expect(page.getByText('Template not replaced').first()).toBeVisible({ timeout: 15_000 })
+  await tpl.locator('input[type=file]').setInputFiles({ name: 'New.xltx', mimeType: 'application/octet-stream', buffer: readFileSync('../goloka/internal/invoice/assets/template.xltx') })
+  await expect(tpl).toContainText('New.xltx', { timeout: 15_000 })
+  await tpl.getByRole('button', { name: 'Back to the original' }).click()
+  await expect(tpl).toContainText('the original', { timeout: 15_000 })
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  if (process.env.SHOT) {
+    await page.getByRole('button', { name: 'Copy' }).first().click()
+    await page.screenshot({ path: `${process.env.SHOT}/phone.png` })
+  }
+})
